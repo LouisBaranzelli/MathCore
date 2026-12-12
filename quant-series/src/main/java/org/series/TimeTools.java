@@ -1,6 +1,8 @@
 package org.series;
 
 import org.series.timeserie.TimeFrame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.*;
 import java.time.temporal.ChronoUnit;
@@ -8,6 +10,9 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 public final class TimeTools {
+
+    private static final Logger log = LoggerFactory.getLogger(TimeTools.class);
+    private static final String LOG_TAG = "[TIME TOOLS]";
 
     public static final Duration ONE_SECOND = Duration.ofSeconds(1);
 
@@ -47,6 +52,7 @@ public final class TimeTools {
             }
         }
         if (size != 0 && size - unValidDates == 0){
+            log.error("{} invalidArgument reason=noValidDate start={} end={} timeFrame={} candidates={}", LOG_TAG, start, end, timeFrame, size);
             throw new IllegalArgumentException(
                     "The predicate for valid dates and available dates is completely out of sync -> 0 values inside"
             );        }
@@ -74,6 +80,7 @@ public final class TimeTools {
 
         long deltaSeconds = fromDurationToLong(timeFrame.getDuration());
         if (deltaSeconds <= 0) {
+            log.error("{} invalidArgument reason=nonPositiveTimeFrame timeFrame={} deltaSeconds={}", LOG_TAG, timeFrame, deltaSeconds);
             throw new IllegalArgumentException("TimeFrame duration must be positive");
         }
         long seconds = Duration.between(start, end).toSeconds();

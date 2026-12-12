@@ -4,6 +4,8 @@ package org.series.timeserie;
 import org.math.vector.Vector;
 import org.series.InvalidTimeSerieException;
 import org.series.timegrid.TimeGrid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
 import java.util.Random;
@@ -13,6 +15,9 @@ import java.util.Random;
  * Implémente DoubleTimeSerie et encapsule un ImmutableDoubleTimeSerie sous le capot.
  */
 public final class RandomDoubleTimeSerie implements DoubleTimeSerie {
+
+    private static final Logger log = LoggerFactory.getLogger(RandomDoubleTimeSerie.class);
+    private static final String LOG_TAG = "[RANDOM DOUBLE TIME SERIE]";
 
     private final DoubleTimeSerie delegate;
 
@@ -24,6 +29,7 @@ public final class RandomDoubleTimeSerie implements DoubleTimeSerie {
         Objects.requireNonNull(timeGrid, "timeGrid cannot be null");
         Objects.requireNonNull(random, "random cannot be null");
         if (timeGrid.size() == 0) {
+            log.error("{} invalidArgument reason=emptyTimeGrid", LOG_TAG);
             throw new IllegalArgumentException("timeGrid cannot be empty");
         }
 
