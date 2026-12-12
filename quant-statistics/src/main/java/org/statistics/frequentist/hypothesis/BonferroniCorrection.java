@@ -18,6 +18,7 @@ public class BonferroniCorrection {
      */
 
     private static final Logger log = LoggerFactory.getLogger(BonferroniCorrection.class);
+    private static final String LOG_TAG = "[BONFERRONI CORRECTION]";
 
     public static class Result {
         private final Vector adjustedPValues;
@@ -46,11 +47,11 @@ public class BonferroniCorrection {
      */
     public static Result evaluate(Vector pValues, double alpha) {
         if (pValues == null) {
-            log.error("Attempted to apply Bonferroni correction with a null p-values vector.");
+            log.error("{} invalidArgument reason=nullPValues", LOG_TAG);
             throw new IllegalArgumentException("The p-values vector cannot be null.");
         }
         if (alpha <= 0.0 || alpha >= 1.0) {
-            log.error("Attempted to apply Bonferroni correction with invalid alpha: {}", alpha);
+            log.error("{} invalidArgument reason=alphaOutOfRange alpha={}", LOG_TAG, alpha);
             throw new IllegalArgumentException("Significance level alpha must be strictly between 0 and 1.");
         }
 
@@ -58,13 +59,13 @@ public class BonferroniCorrection {
         double[] adjustedArray = new double[m];
         boolean[] rejections = new boolean[m];
 
-        log.debug("Applying Bonferroni correction for m = {} tests at global alpha = {}", m, alpha);
+        log.trace("{} evaluateStart testCount={} alpha={}", LOG_TAG, m, alpha);
 
         for (int i = 0; i < m; i++) {
             double p = pValues.getValue(i);
 
             if (p < 0.0 || p > 1.0) {
-                log.error("Invalid p-value detected at index {}: {}", i, p);
+                log.error("{} invalidArgument reason=pValueOutOfRange index={} pValue={}", LOG_TAG, i, p);
                 throw new IllegalArgumentException("P-value must be between 0.0 and 1.0, got: " + p);
             }
 
@@ -77,7 +78,7 @@ public class BonferroniCorrection {
             rejections[i] = (adjusted < alpha);
         }
 
-        log.debug("Bonferroni correction successfully computed for {} tests.", m);
+        log.debug("{} evaluateCompleted testCount={} alpha={}", LOG_TAG, m, alpha);
 
         return new Result(new ArrayVector(adjustedArray), rejections);
     }

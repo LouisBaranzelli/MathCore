@@ -16,6 +16,7 @@ import org.statistics.multivariate.DenseCovarianceMatrix;
 public class MultipleLogisticRegressionEstimator {
 
     private static final Logger log = LoggerFactory.getLogger(MultipleLogisticRegressionEstimator.class);
+    private static final String LOG_TAG = "[MULTIPLE LOGISTIC REGRESSION]";
 
     private static final int DEFAULT_MAX_ITERATIONS = 100;
     private static final double DEFAULT_TOLERANCE = 1e-8;
@@ -30,9 +31,11 @@ public class MultipleLogisticRegressionEstimator {
 
     public MultipleLogisticRegressionEstimator(int maxIterations, double tolerance) {
         if (maxIterations < 1) {
+            log.error("{} invalidArgument reason=maxIterationsTooSmall maxIterations={}", LOG_TAG, maxIterations);
             throw new IllegalArgumentException("maxIterations must be at least 1.");
         }
         if (tolerance <= 0.0 || Double.isNaN(tolerance) || Double.isInfinite(tolerance)) {
+            log.error("{} invalidArgument reason=invalidTolerance tolerance={}", LOG_TAG, tolerance);
             throw new IllegalArgumentException("tolerance must be a positive finite number.");
         }
         this.maxIterations = maxIterations;
@@ -48,13 +51,7 @@ public class MultipleLogisticRegressionEstimator {
      */
 
     public Vector estimate(Matrix x, Vector y) {
-        log.trace("estimate called with xRows={}, xCols={}, ySize={}",
-                x == null ? -1 : x.rowCount(),
-                x == null ? -1 : x.columnCount(),
-                y == null ? -1 : y.size());
-        Vector betaHat = fit(x, y).coefficients();
-        log.debug("estimate completed with covariateCount={}", betaHat.size());
-        return betaHat;
+        return fit(x, y).coefficients();
     }
 
     /**
@@ -66,10 +63,10 @@ public class MultipleLogisticRegressionEstimator {
      *         asymptotique, les probabilités ajustées et l'état de convergence
      */
     public MultipleLogisticRegressionResult fit(Matrix x, Vector y) {
-        log.trace("fit called with xRows={}, xCols={}, ySize={}",
-                x == null ? -1 : x.rowCount(),
-                x == null ? -1 : x.columnCount(),
-                y == null ? -1 : y.size());
+        log.trace("{} fitStart rows={} cols={} ySize={} maxIterations={} tolerance={}", LOG_TAG,
+                x == null ? null : x.rowCount(),
+                x == null ? null : x.columnCount(),
+                y == null ? null : y.size(), maxIterations, tolerance);
         validateInputs(x, y);
 
         int n = x.rowCount();
@@ -151,7 +148,7 @@ public class MultipleLogisticRegressionEstimator {
         }
 
         if (!converged) {
-            log.warn("IRLS did not converge within {} iterations.", maxIterations);
+            log.warn("{} irlsNotConverged maxIterations={} logLikelihood={}", LOG_TAG, maxIterations, logLikelihood);
         }
 
         CovarianceMatrix covMatrix = toCovarianceMatrix(lastInformationInverse, k);
@@ -164,8 +161,7 @@ public class MultipleLogisticRegressionEstimator {
                 converged
         );
 
-        log.debug("fit completed: converged={}, iterations={}, logLikelihood={}",
-                converged, executedIterations, logLikelihood);
+        log.info("{} fitCompleted converged={} iterations={} logLikelihood={}", LOG_TAG, converged, executedIterations, logLikelihood);
         return result;
     }
 
@@ -206,8 +202,8 @@ public class MultipleLogisticRegressionEstimator {
      * Convertit l'inverse de l'information de Fisher en matrice de covariance symétrique.
      */
     private CovarianceMatrix toCovarianceMatrix(Matrix xTwxInv, int k) {
-        log.trace("toCovarianceMatrix called with k={}", k);
         if (xTwxInv == null) {
+            log.error("{} invalidState reason=missingInformationInverse", LOG_TAG);
             throw new IllegalStateException("Information inverse matrix was not computed.");
         }
         double[][] data = new double[k][k];
@@ -219,34 +215,38 @@ public class MultipleLogisticRegressionEstimator {
                 data[j][i] = sym;
             }
         }
-        CovarianceMatrix cov = new DenseCovarianceMatrix(data);
-        log.debug("toCovarianceMatrix completed with dimension={}", k);
-        return cov;
+        return new DenseCovarianceMatrix(data);
     }
 
     private void validateInputs(Matrix x, Vector y) {
         if (x == null || y == null) {
+            log.error("{} invalidArgument reason=nullInput", LOG_TAG);
             throw new IllegalArgumentException("Design matrix x and response vector y must not be null.");
         }
         int n = x.rowCount();
         int k = x.columnCount();
         if (k < 1) {
+            log.error("{} invalidArgument reason=noCovariate", LOG_TAG);
             throw new IllegalArgumentException("Design matrix x must have at least 1 column.");
         }
         if (y.size() != n) {
+            log.error("{} invalidArgument reason=sizeMismatch rows={} ySize={}", LOG_TAG, n, y.size());
             throw new IllegalArgumentException("Row count of x must match length of y.");
         }
         if (n <= k) {
+            log.error("{} invalidArgument reason=sampleTooSmall size={} covariates={}", LOG_TAG, n, k);
             throw new IllegalArgumentException("Sample size n must be strictly greater than number of covariates k.");
         }
         for (int i = 0; i < n; i++) {
             double yi = y.getValue(i);
             if (yi != 0.0 && yi != 1.0) {
+                log.error("{} invalidArgument reason=nonBinaryResponse index={} y={}", LOG_TAG, i, yi);
                 throw new IllegalArgumentException("Response vector y must contain only binary values 0.0 or 1.0.");
             }
             for (int j = 0; j < k; j++) {
                 double xij = x.get(i, j);
                 if (Double.isNaN(xij) || Double.isInfinite(xij)) {
+                    log.error("{} invalidArgument reason=nonFiniteDesignValue row={} col={} value={}", LOG_TAG, i, j, xij);
                     throw new IllegalArgumentException("Design matrix x must contain only finite values.");
                 }
             }

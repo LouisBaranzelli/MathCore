@@ -18,6 +18,7 @@ import java.util.function.DoubleUnaryOperator;
 public class GridDiscretizedDistribution implements ContinuousDistribution {
 
     private static final Logger log = LoggerFactory.getLogger(GridDiscretizedDistribution.class);
+    private static final String LOG_TAG = "[GRID DISCRETIZED DISTRIBUTION]";
 
     private final double[] grid;
     private final double[] cdf;
@@ -38,7 +39,7 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
             int gridPoints,
             NumericalIntegrator integrator) {
 
-        log.trace("fromDensity called for range [{}, {}] with {} grid points", thetaMin, thetaMax, gridPoints);
+        log.trace("{} fromDensityStart thetaMin={} thetaMax={} gridPoints={}", LOG_TAG, thetaMin, thetaMax, gridPoints);
         Objects.requireNonNull(density, "Density cannot be null");
         Objects.requireNonNull(integrator, "Integrator cannot be null");
 
@@ -64,7 +65,7 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
         }
 
         if (cumulativeIntegral <= 0.0 || Double.isNaN(cumulativeIntegral)) {
-            log.error("Total integrated probability mass is invalid: {}", cumulativeIntegral);
+            log.error("{} fromDensityFailed reason=invalidProbabilityMass mass={}", LOG_TAG, cumulativeIntegral);
             throw new IllegalStateException("Invalid total probability mass computed over grid.");
         }
 
@@ -74,13 +75,12 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
         }
         cdf[gridPoints - 1] = 1.0;
 
-        log.debug("GridDiscretizedDistribution successfully built.");
+        log.debug("{} fromDensityCompleted gridPoints={} mass={}", LOG_TAG, gridPoints, cumulativeIntegral);
         return new GridDiscretizedDistribution(grid, cdf, rawDensities);
     }
 
     @Override
     public double cdf(double x) {
-        log.trace("cdf called with x: {}", x);
         if (x < grid[0]) {
             return 0.0;
         }
@@ -107,7 +107,6 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
 
     @Override
     public double density(double x) {
-        log.trace("density called with x: {}", x);
         if (x < grid[0] || x > grid[gridPoints - 1]) {
             return 0.0;
         }
@@ -131,8 +130,8 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
 
     @Override
     public double inverseCdf(double p) {
-        log.trace("inverseCdf called with p: {}", p);
         if (p < 0.0 || p > 1.0) {
+            log.error("{} invalidArgument reason=probabilityOutOfRange p={}", LOG_TAG, p);
             throw new IllegalArgumentException("Probability p must be between 0.0 and 1.0, got: " + p);
         }
 
@@ -170,9 +169,10 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
     }
 
     public Vector sample(int numSamples, Random random) {
-        log.trace("sample called with numSamples: {}", numSamples);
+        log.trace("{} sampleStart numSamples={}", LOG_TAG, numSamples);
         Objects.requireNonNull(random, "Random cannot be null");
         if (numSamples <= 0) {
+            log.error("{} invalidArgument reason=nonPositiveNumSamples numSamples={}", LOG_TAG, numSamples);
             throw new IllegalArgumentException("numSamples must be strictly positive");
         }
 
@@ -181,7 +181,7 @@ public class GridDiscretizedDistribution implements ContinuousDistribution {
             samples[i] = inverseCdf(random.nextDouble());
         }
 
-        log.debug("Generated {} samples from discretized distribution", numSamples);
+        log.debug("{} sampleCompleted numSamples={}", LOG_TAG, numSamples);
         return ArrayVector.of(samples);
     }
 }

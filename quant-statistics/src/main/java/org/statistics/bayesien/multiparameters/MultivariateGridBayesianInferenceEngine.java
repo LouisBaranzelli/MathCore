@@ -18,6 +18,7 @@ import java.util.function.ToDoubleFunction;
 public class MultivariateGridBayesianInferenceEngine {
 
     private static final Logger log = LoggerFactory.getLogger(MultivariateGridBayesianInferenceEngine.class);
+    private static final String LOG_TAG = "[MULTIVARIATE GRID BAYESIAN INFERENCE ENGINE]";
 
     private final ParametricModel<?> model;
     private final MultivariateNumericalIntegrator integrator;
@@ -36,6 +37,7 @@ public class MultivariateGridBayesianInferenceEngine {
         this.thetaMax = Objects.requireNonNull(thetaMax, "Theta max vector cannot be null");
 
         if (thetaMin.size() != thetaMax.size()) {
+            log.error("{} invalidArgument reason=dimensionMismatch thetaMinSize={} thetaMaxSize={}", LOG_TAG, thetaMin.size(), thetaMax.size());
             throw new IllegalArgumentException("thetaMin and thetaMax must have the same dimension");
         }
     }
@@ -48,7 +50,7 @@ public class MultivariateGridBayesianInferenceEngine {
      * @return une fonction représentant la densité a posteriori exacte sur le domaine
      */
     public ToDoubleFunction<Vector> computePosteriorDensity(MultivariateBayesianPrior prior, Vector data) {
-        log.trace("computePosteriorDensity (multivariate grid) called with data size: {}", data != null ? data.size() : 0);
+        log.trace("{} computePosteriorDensityStart size={}", LOG_TAG, data != null ? data.size() : null);
 
         Objects.requireNonNull(prior, "Prior cannot be null");
         Objects.requireNonNull(data, "Data vector cannot be null");
@@ -59,7 +61,7 @@ public class MultivariateGridBayesianInferenceEngine {
         );
 
         if (normalizingConstant <= 0.0 || Double.isNaN(normalizingConstant)) {
-            log.error("Invalid normalizing constant computed: {}", normalizingConstant);
+            log.error("{} computePosteriorDensityFailed reason=invalidNormalizingConstant normalizingConstant={}", LOG_TAG, normalizingConstant);
             throw new IllegalStateException("Normalizing constant must be strictly positive.");
         }
 
@@ -87,7 +89,7 @@ public class MultivariateGridBayesianInferenceEngine {
             return (likelihood * priorDensity) / normalizingConstant;
         };
 
-        log.debug("Multivariate posterior density formulated successfully over {} dimensions.", thetaMin.size());
+        log.info("{} computePosteriorDensityCompleted size={} dimension={} normalizingConstant={}", LOG_TAG, data.size(), thetaMin.size(), normalizingConstant);
         return posteriorDensity;
     }
 }

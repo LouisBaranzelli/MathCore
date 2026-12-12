@@ -11,10 +11,12 @@ import org.statistics.frequentist.hypothesis.HypothesisTestResult;
 public class SimpleLinearRegressionWaldTest {
 
     private static final Logger log = LoggerFactory.getLogger(SimpleLinearRegressionWaldTest.class);
+    private static final String LOG_TAG = "[SIMPLE LINEAR REGRESSION WALD TEST]";
     private final NormalDistribution standardNormal;
 
     public SimpleLinearRegressionWaldTest(NormalDistribution standardNormal) {
         if (standardNormal == null) {
+            log.error("{} invalidArgument reason=nullStandardNormal", LOG_TAG);
             throw new IllegalArgumentException("Standard normal distribution must not be null.");
         }
         this.standardNormal = standardNormal;
@@ -24,14 +26,16 @@ public class SimpleLinearRegressionWaldTest {
      * Teste H0 : beta_1 = nullValue contre H1 : beta_1 != nullValue.
      */
     public HypothesisTestResult testBeta1(SimpleLinearRegressionResult fitResult, double nullValue) {
-        log.trace("testBeta1 called with fitResult={}, nullValue={}", fitResult, nullValue);
+        log.trace("{} testBeta1Start nullValue={}", LOG_TAG, nullValue);
         HypothesisTestResult result = testCoefficient(fitResult.beta1(), fitResult.beta1StandardError(), nullValue);
-        log.debug("testBeta1 completed  pValue={}",  result.pValue());
+        log.debug("{} testBeta1Completed beta1={} nullValue={} statistic={} pValue={}",
+                LOG_TAG, fitResult.beta1(), nullValue, result.testStatistic(), result.pValue());
         return result;
     }
 
     private HypothesisTestResult testCoefficient(double estimate, double standardError, double nullValue) {
         if (standardError < 0.0) {
+            log.error("{} invalidArgument reason=negativeStandardError standardError={}", LOG_TAG, standardError);
             throw new IllegalArgumentException("Standard error must be non-negative: " + standardError);
         }
         double diff = estimate - nullValue;

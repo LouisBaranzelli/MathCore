@@ -11,16 +11,17 @@ import org.math.function.special.Gamma; // Ressource externe statique
 public class ChiSquaredDistribution {
 
     private static final Logger log = LoggerFactory.getLogger(ChiSquaredDistribution.class);
+    private static final String LOG_TAG = "[CHI SQUARED DISTRIBUTION]";
 
     private final int degreesOfFreedom;
 
     public ChiSquaredDistribution(int degreesOfFreedom) {
         if (degreesOfFreedom <= 0) {
-            log.error("Attempted to instantiate ChiSquaredDistribution with invalid degrees of freedom: {}", degreesOfFreedom);
+            log.error("{} invalidArgument reason=nonPositiveDegreesOfFreedom degreesOfFreedom={}", LOG_TAG, degreesOfFreedom);
             throw new IllegalArgumentException("Le nombre de degrés de liberté doit être strictement positif.");
         }
         this.degreesOfFreedom = degreesOfFreedom;
-        log.debug("Created ChiSquaredDistribution with k={}", degreesOfFreedom);
+        log.debug("{} constructorCompleted degreesOfFreedom={}", LOG_TAG, degreesOfFreedom);
     }
 
     public double density(double x) {
@@ -44,7 +45,7 @@ public class ChiSquaredDistribution {
 
     public double inverseCdf(double p) {
         if (p <= 0.0 || p >= 1.0) {
-            log.warn("Called inverseCdf with probability out of bounds: {}", p);
+            log.error("{} invalidArgument reason=probabilityOutOfRange p={}", LOG_TAG, p);
             throw new IllegalArgumentException("La probabilité p doit être strictement comprise dans l'intervalle ]0, 1[.");
         }
 
@@ -62,7 +63,7 @@ public class ChiSquaredDistribution {
 
             double pdfValue = density(x);
             if (pdfValue == 0.0) {
-                log.warn("Zero derivative encountered while inverting CDF for p = {}.", p);
+                log.warn("{} inverseCdfStopped reason=zeroDerivative p={} x={}", LOG_TAG, p, x);
                 break;
             }
 
@@ -72,7 +73,7 @@ public class ChiSquaredDistribution {
             }
         }
 
-        log.error("Newton-Raphson failed to converge for inverseCdf with p = {}", p);
+        log.error("{} inverseCdfFailed reason=notConverged p={}", LOG_TAG, p);
         throw new IllegalStateException("L'algorithme de Newton-Raphson n'a pas convergé pour inverseCdf.");
     }
 

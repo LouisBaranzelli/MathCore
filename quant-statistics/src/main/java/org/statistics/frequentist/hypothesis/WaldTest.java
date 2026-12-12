@@ -10,15 +10,16 @@ import org.statistics.distributions.monovariate.continuous.ContinuousDistributio
 
 public class WaldTest {
     private static final Logger log = LoggerFactory.getLogger(WaldTest.class);
+    private static final String LOG_TAG = "[WALD TEST]";
 
     private final ContinuousDistribution referenceDistribution;
 
     public WaldTest(ContinuousDistribution referenceDistribution) {
         if (referenceDistribution == null) {
+            log.error("{} invalidArgument reason=nullReferenceDistribution", LOG_TAG);
             throw new IllegalArgumentException("Reference distribution must not be null.");
         }
         this.referenceDistribution = referenceDistribution;
-        log.debug("Initialized WaldTest with distribution: {}", referenceDistribution.getClass().getSimpleName());
     }
 
     /**
@@ -31,7 +32,7 @@ public class WaldTest {
 
     public HypothesisTestResult test(double estimate, double standardError, double nullValue) {
         if (standardError <= 0.0) {
-            log.error("Invalid standard error provided: {}", standardError);
+            log.error("{} invalidArgument reason=nonPositiveStandardError standardError={}", LOG_TAG, standardError);
             throw new IllegalArgumentException("Standard error must be strictly positive.");
         }
 
@@ -41,7 +42,7 @@ public class WaldTest {
         // p-value pour un test bilatéral
         double pValue = 2.0 * (1.0 - referenceDistribution.cdf(absW));
 
-        log.trace("Wald test computed: stat={}, pValue={}", w, pValue);
+        log.debug("{} testCompleted estimate={} nullValue={} statistic={} pValue={}", LOG_TAG, estimate, nullValue, w, pValue);
         return new HypothesisTestResult(w, pValue);
     }
 }

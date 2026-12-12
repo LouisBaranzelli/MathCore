@@ -13,6 +13,7 @@ import java.util.function.ToDoubleFunction;
 public final class BayesianNormalizingConstant {
 
     private static final Logger log = LoggerFactory.getLogger(BayesianNormalizingConstant.class);
+    private static final String LOG_TAG = "[BAYESIAN NORMALIZING CONSTANT]";
 
     private BayesianNormalizingConstant() {
     }
@@ -37,13 +38,12 @@ public final class BayesianNormalizingConstant {
             double thetaMin,
             double thetaMax) {
 
-        log.trace("BayesianNormalizingConstant called with prior: {}, data size: {}, theta range: [{}, {}]",
-                 monovariateBayesianPrior.getLabel(),data.size(), thetaMin, thetaMax);
-
         Objects.requireNonNull(data, "Data vector cannot be null");
         Objects.requireNonNull(model, "Model cannot be null");
         Objects.requireNonNull(monovariateBayesianPrior, "Prior density function cannot be null");
         Objects.requireNonNull(integrator, "NumericalIntegrator cannot be null");
+        log.trace("{} computeStart prior={} size={} thetaMin={} thetaMax={}",
+                LOG_TAG, monovariateBayesianPrior.getLabel(), data.size(), thetaMin, thetaMax);
 
         ToDoubleFunction<Double> integrand = theta -> {
             Vector params = ArrayVector.of(theta);
@@ -60,7 +60,7 @@ public final class BayesianNormalizingConstant {
 
         double cn = integrator.integrate(integrand, thetaMin, thetaMax);
 
-        log.debug("Computed normalizing constant c_n = {} over parameter range [{}, {}]", cn, thetaMin, thetaMax);
+        log.debug("{} computeCompleted normalizingConstant={} thetaMin={} thetaMax={}", LOG_TAG, cn, thetaMin, thetaMax);
         return cn;
     }
 }

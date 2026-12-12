@@ -10,6 +10,7 @@ import org.statistics.data.Sample;
 public class NegativeLogLikelihoodFunction implements MultivariateFunction {
 
     private static final Logger log = LoggerFactory.getLogger(NegativeLogLikelihoodFunction.class);
+    private static final String LOG_TAG = "[NEGATIVE LOG LIKELIHOOD]";
 
     private final Sample data;
     private final ParametricModel<?> model;
@@ -35,7 +36,7 @@ public class NegativeLogLikelihoodFunction implements MultivariateFunction {
     @Override
     public double evaluate(Vector params) {
         if (!model.isValidParameterSet(params)) {
-            log.trace("Parameters out of bounds: {}", params);
+            log.trace("{} parametersOutOfBounds params={}", LOG_TAG, params);
             return Double.POSITIVE_INFINITY;
         }
 

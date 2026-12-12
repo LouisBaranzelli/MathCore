@@ -14,11 +14,12 @@ import org.statistics.frequentist.estimator.parametric.model.ParametricModel;
 public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
 
     private static final Logger log = LoggerFactory.getLogger(BernoulliModel.class);
+    private static final String LOG_TAG = "[BERNOULLI MODEL]";
 
     @Override
     public boolean isValidParameterSet(Vector params) {
         if (params == null || params.size() != 1) {
-            log.debug("Invalid parameter vector size: expected 1 (p), got {}", params == null ? "null" : params.size());
+            log.debug("{} invalidParameters reason=wrongSize expected=1 actual={}", LOG_TAG, params == null ? null : params.size());
             return false;
         }
         double p = params.getValue(0);
@@ -28,7 +29,7 @@ public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
         boolean valid = !Double.isNaN(p) && !Double.isInfinite(p) && p >= 0.0 && p <= 1.0;
 
         if (!valid) {
-            log.warn("Invalid parameter value detected for Bernoulli p: p={}", p);
+            log.debug("{} invalidParameters reason=outOfDomain p={}", LOG_TAG, p);
         }
         return valid;
     }
@@ -41,7 +42,7 @@ public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
         double p = params.getValue(0);
 
         if (x != 0.0 && x != 1.0) {
-            log.debug("Observation x={} is not a valid binary outcome (expected 0.0 or 1.0)", x);
+            log.debug("{} nonBinaryObservation x={}", LOG_TAG, x);
             return Double.NEGATIVE_INFINITY;
         }
 
@@ -58,6 +59,7 @@ public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
     @Override
     public double mean(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=mean theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for Bernoulli mean calculation.");
         }
         return theta.getValue(0);
@@ -66,6 +68,7 @@ public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
     @Override
     public double variance(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=variance theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for Bernoulli variance calculation.");
         }
         double p = theta.getValue(0);
@@ -75,10 +78,9 @@ public class BernoulliModel implements ParametricModel<BernoulliDistribution> {
     @Override
     public BernoulliDistribution createDistribution(Vector params) {
         if (!isValidParameterSet(params)) {
-            log.error("Attempted to create BernoulliDistribution with invalid parameters: {}", params);
+            log.error("{} invalidArgument reason=invalidParameters operation=createDistribution params={}", LOG_TAG, params);
             throw new IllegalArgumentException("Invalid parameter vector for BernoulliDistribution: " + params);
         }
-        log.debug("Creating BernoulliDistribution with p={}", params.getValue(0));
         return new BernoulliDistribution(params.getValue(0));
     }
 }

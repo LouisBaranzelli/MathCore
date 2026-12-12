@@ -9,12 +9,12 @@ import org.slf4j.LoggerFactory;
 public final class MeanEstimator implements VectorEstimator {
 
         private static final Logger log = LoggerFactory.getLogger(MeanEstimator.class);
+        private static final String LOG_TAG = "[MEAN ESTIMATOR]";
 
         @Override
         public ScalarPointEstimate estimate(Vector sample) {
             if (sample == null || sample.size() < 2) {
-                log.error("Sample size must be at least 2 to estimate variance, given dimension: {}",
-                        sample == null ? 0 : sample.size());
+                log.error("{} invalidArgument reason=sampleTooSmall size={} minimum=2", LOG_TAG, sample == null ? null : sample.size());
                 throw new IllegalArgumentException("Sample size must be at least 2.");
             }
 
@@ -25,7 +25,7 @@ public final class MeanEstimator implements VectorEstimator {
             // Variance de l'estimateur (se^2) : Var(Mean) = s^2 / n
             double estimatorVariance = sampleVariance / n;
 
-            log.trace("Estimated mean: {} with estimator variance: {} (n={})", mean, estimatorVariance, n);
+            log.debug("{} estimateCompleted size={} mean={} estimatorVariance={}", LOG_TAG, n, mean, estimatorVariance);
 
             return new ScalarPointEstimate(mean, estimatorVariance, n);
         }

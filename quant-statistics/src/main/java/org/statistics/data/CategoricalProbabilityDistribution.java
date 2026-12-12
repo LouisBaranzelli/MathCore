@@ -14,12 +14,13 @@ import java.util.Map;
 public class CategoricalProbabilityDistribution {
 
     private static final Logger log = LoggerFactory.getLogger(CategoricalProbabilityDistribution.class);
+    private static final String LOG_TAG = "[CATEGORICAL PROBABILITY DISTRIBUTION]";
 
     private final Map<String, Double> probabilitiesByCategory;
 
     public CategoricalProbabilityDistribution(Map<String, Double> probabilitiesByCategory) {
         if (probabilitiesByCategory == null || probabilitiesByCategory.isEmpty()) {
-            log.error("Attempted to initialize CategoricalProbabilityDistribution with null or empty map.");
+            log.error("{} invalidArgument reason=nullOrEmptyProbabilities", LOG_TAG);
             throw new IllegalArgumentException("Theoretical probabilities map cannot be null or empty.");
         }
 
@@ -27,24 +28,24 @@ public class CategoricalProbabilityDistribution {
         for (Map.Entry<String, Double> entry : probabilitiesByCategory.entrySet()) {
             double p = entry.getValue();
             if (p < 0.0 || p > 1.0) {
-                log.error("Invalid probability value for category '{}': {}", entry.getKey(), p);
+                log.error("{} invalidArgument reason=probabilityOutOfRange category={} p={}", LOG_TAG, entry.getKey(), p);
                 throw new IllegalArgumentException("Probabilities must be between 0.0 and 1.0.");
             }
             sum += p;
         }
 
         if (Math.abs(sum - 1.0) > 1e-6) {
-            log.error("Theoretical probabilities do not sum to 1.0 (sum = {})", sum);
+            log.error("{} invalidArgument reason=probabilitiesNotSummingToOne sum={}", LOG_TAG, sum);
             throw new IllegalArgumentException("Theoretical probabilities must sum to 1.0.");
         }
 
         this.probabilitiesByCategory = new LinkedHashMap<>(probabilitiesByCategory);
-        log.debug("Created CategoricalProbabilityDistribution with {} categories.", this.probabilitiesByCategory.size());
+        log.debug("{} constructorCompleted categories={}", LOG_TAG, this.probabilitiesByCategory.size());
     }
 
     public double getProbability(String category) {
         if (!probabilitiesByCategory.containsKey(category)) {
-            log.warn("Requested probability for unknown category: '{}'", category);
+            log.error("{} invalidArgument reason=unknownCategory category={}", LOG_TAG, category);
             throw new IllegalArgumentException("Unknown category: " + category);
         }
         return probabilitiesByCategory.get(category);

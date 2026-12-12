@@ -18,24 +18,31 @@ public record MultipleLinearRegressionResult(
         int covariateCount
 ) {
     private static final Logger log = LoggerFactory.getLogger(MultipleLinearRegressionResult.class);
+    private static final String LOG_TAG = "[MULTIPLE LINEAR REGRESSION RESULT]";
 
     public MultipleLinearRegressionResult {
         if (coefficients == null) {
+            log.error("{} invalidArgument reason=nullCoefficients", LOG_TAG);
             throw new IllegalArgumentException("Coefficients vector must not be null.");
         }
         if (coefficientCovariance == null) {
+            log.error("{} invalidArgument reason=nullCovariance", LOG_TAG);
             throw new IllegalArgumentException("Coefficient covariance matrix must not be null.");
         }
         if (residuals == null) {
+            log.error("{} invalidArgument reason=nullResiduals", LOG_TAG);
             throw new IllegalArgumentException("Residuals vector must not be null.");
         }
         if (covariateCount < 1) {
+            log.error("{} invalidArgument reason=noCovariate covariateCount={}", LOG_TAG, covariateCount);
             throw new IllegalArgumentException("Covariate count must be at least 1.");
         }
         if (sampleSize <= covariateCount) {
+            log.error("{} invalidArgument reason=sampleTooSmall size={} covariateCount={}", LOG_TAG, sampleSize, covariateCount);
             throw new IllegalArgumentException("Sample size must be strictly greater than covariate count.");
         }
         if (coefficients.size() != covariateCount) {
+            log.error("{} invalidArgument reason=sizeMismatch coefficientsSize={} covariateCount={}", LOG_TAG, coefficients.size(), covariateCount);
             throw new IllegalArgumentException("Coefficients size must match covariate count.");
         }
     }
@@ -44,16 +51,15 @@ public record MultipleLinearRegressionResult(
      * Retourne l'erreur standard estimée du j-ième coefficient de régression.
      */
     public double standardError(int index) {
-        log.trace("standardError called with index={}", index);
         if (index < 0 || index >= covariateCount) {
+            log.error("{} invalidArgument reason=indexOutOfBounds index={} covariateCount={}", LOG_TAG, index, covariateCount);
             throw new IllegalArgumentException("Coefficient index out of bounds: " + index);
         }
         double variance = coefficientCovariance.get(index, index);
         if (variance < 0.0) {
+            log.error("{} invalidState reason=negativeVariance index={} variance={}", LOG_TAG, index, variance);
             throw new IllegalStateException("Negative diagonal variance at index " + index + ": " + variance);
         }
-        double se = Math.sqrt(variance);
-        log.debug("standardError completed for index={}: se={}", index, se);
-        return se;
+        return Math.sqrt(variance);
     }
 }
