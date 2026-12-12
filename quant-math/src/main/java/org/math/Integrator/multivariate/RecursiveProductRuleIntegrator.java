@@ -15,14 +15,17 @@ import java.util.function.ToDoubleFunction;
  */
 public class RecursiveProductRuleIntegrator implements MultivariateNumericalIntegrator {
 
-    private final int stepsPerDimension;
     private static final Logger log = LoggerFactory.getLogger(RecursiveProductRuleIntegrator.class);
+    private static final String LOG_TAG = "[RECURSIVE PRODUCT RULE INTEGRATOR]";
+
+    private final int stepsPerDimension;
 
     /**
      * @nombre de pas (subdivisions) par dimension pour la grille d'intégration.
      */
     public RecursiveProductRuleIntegrator(int stepsPerDimension) {
         if (stepsPerDimension < 1) {
+            log.error("{} invalidArgument reason=stepsPerDimensionTooSmall stepsPerDimension={}", LOG_TAG, stepsPerDimension);
             throw new IllegalArgumentException("Steps per dimension must be at least 1");
         }
         this.stepsPerDimension = stepsPerDimension;
@@ -30,12 +33,15 @@ public class RecursiveProductRuleIntegrator implements MultivariateNumericalInte
 
     @Override
     public double integrate(ToDoubleFunction<Vector> f, Vector a, Vector b) {
-       return PerformanceMonitor.measure(log, "[MultivariateNumericalIntegrator]", () ->  {
+        log.trace("{} integrateStart dimension={} stepsPerDimension={}", LOG_TAG, a == null ? null : a.size(), stepsPerDimension);
+        double result = PerformanceMonitor.measure(log, LOG_TAG, "integrate", () -> {
             validateIntegrationBounds(a, b);
             int dim = a.size();
             double[] currentCoords = new double[dim];
             return integrateRecursive(f, a, b, 0, currentCoords);
         });
+        log.debug("{} integrateCompleted result={}", LOG_TAG, result);
+        return result;
     }
 
     private double integrateRecursive(ToDoubleFunction<Vector> f, Vector a, Vector b, int currentDim, double[] currentCoords) {

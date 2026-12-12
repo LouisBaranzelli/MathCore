@@ -1,6 +1,7 @@
 package org.math.matrix;
 
-import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Calcule la décomposition de Cholesky d'une matrice symétrique définie positive Σ = L * L^T.
@@ -16,6 +17,9 @@ import java.util.Objects;
  */
 public final class CholeskyDecomposition {
 
+    private static final Logger log = LoggerFactory.getLogger(CholeskyDecomposition.class);
+    private static final String LOG_TAG = "[CHOLESKY DECOMPOSITION]";
+
     private final Matrix L;             // Matrice triangulaire inférieure
     private final double logDeterminant; // ln(|Σ|) = 2 * Σ ln(L_ii)
 
@@ -26,9 +30,14 @@ public final class CholeskyDecomposition {
      * @throws IllegalArgumentException si la matrice n'est pas carrée, pas symétrique ou pas définie positive.
      */
     public CholeskyDecomposition(Matrix A) {
-        Objects.requireNonNull(A, "La matrice A ne peut pas être null.");
+        if (A == null) {
+            log.error("{} invalidArgument reason=nullMatrix", LOG_TAG);
+            throw new NullPointerException("La matrice A ne peut pas être null.");
+        }
+        log.trace("{} decompositionStart rows={} cols={}", LOG_TAG, A.rowCount(), A.columnCount());
 
         if (!A.isSquare()) {
+            log.error("{} invalidArgument reason=notSquare rows={} cols={}", LOG_TAG, A.rowCount(), A.columnCount());
             throw new IllegalArgumentException("La matrice doit être carrée pour la décomposition de Cholesky.");
         }
 
@@ -47,6 +56,7 @@ public final class CholeskyDecomposition {
                     double val = A.get(i, i) - sum;
                     // Vérification que la matrice est définie positive
                     if (val <= 0.0) {
+                        log.error("{} decompositionFailed reason=notPositiveDefinite index={} pivot={}", LOG_TAG, i, val);
                         throw new IllegalArgumentException(
                                 "La matrice n'est pas définie positive (valeur non stricte à la diagonale " + i + " : " + val + ")."
                         );
@@ -62,6 +72,7 @@ public final class CholeskyDecomposition {
         this.L = new DenseMatrix(lData);
         // |Σ| = |L * L^T| = |L|^2 = (∏ L_ii)^2  =>  ln(|Σ|) = 2 * Σ ln(L_ii)
         this.logDeterminant = 2.0 * logDetSum;
+        log.debug("{} decompositionCompleted dimension={} logDeterminant={}", LOG_TAG, n, this.logDeterminant);
     }
 
     /**
@@ -88,6 +99,7 @@ public final class CholeskyDecomposition {
     public double[] solveLowerTriangular(double[] b) {
         int n = L.rowCount();
         if (b.length != n) {
+            log.error("{} invalidArgument reason=dimensionMismatch expected={} actual={}", LOG_TAG, n, b.length);
             throw new IllegalArgumentException("Dimension du vecteur b incompatible.");
         }
 

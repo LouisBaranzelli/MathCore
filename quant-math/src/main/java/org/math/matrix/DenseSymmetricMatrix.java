@@ -8,14 +8,18 @@ public class DenseSymmetricMatrix extends AbstractMatrix implements SymmetricMat
 
     private final int dimension;
     private final double[] packedValues;
-    private static Logger logger = LoggerFactory.getLogger(DenseMatrix.class);
+    private static final Logger log = LoggerFactory.getLogger(DenseSymmetricMatrix.class);
+    private static final String LOG_TAG = "[DENSE SYMMETRIC MATRIX]";
 
     public DenseSymmetricMatrix(int dimension, double[] packedValues) {
         if (dimension <= 0) {
+            log.error("{} invalidArgument reason=nonPositiveDimension dimension={}", LOG_TAG, dimension);
             throw new IllegalArgumentException("Dimension must be positive");
         }
         int expectedLength = dimension * (dimension + 1) / 2;
         if (packedValues.length != expectedLength) {
+            log.error("{} invalidArgument reason=packedLengthMismatch dimension={} expected={} actual={}",
+                    LOG_TAG, dimension, expectedLength, packedValues.length);
             throw new IllegalArgumentException(
                     String.format("Packed array length must be %d for dimension %d, got %d",
                             expectedLength, dimension, packedValues.length)
@@ -37,6 +41,7 @@ public class DenseSymmetricMatrix extends AbstractMatrix implements SymmetricMat
     @Override
     public SymmetricMatrix invert() {
         int n = getDimension();
+        log.trace("{} invertStart dimension={}", LOG_TAG, n);
         int packedSize = MatrixTools.packedSize(n);
         double[] work = new double[packedSize];
 
@@ -55,6 +60,7 @@ public class DenseSymmetricMatrix extends AbstractMatrix implements SymmetricMat
                 if (i == j) {
                     double val = get(i, i) - sum;
                     if (val <= 0.0) {
+                        log.error("{} invertFailed reason=notPositiveDefinite index={} pivot={}", LOG_TAG, i, val);
                         throw new NotPositiveDefiniteMatrixException(
                                 String.format("Matrix is not positive definite: pivot value %e at index %d", val, i));
                     }
@@ -100,6 +106,7 @@ public class DenseSymmetricMatrix extends AbstractMatrix implements SymmetricMat
             }
         }
 
+        log.debug("{} invertCompleted dimension={}", LOG_TAG, n);
         return new DenseSymmetricMatrix(n, invPacked);
     }
 

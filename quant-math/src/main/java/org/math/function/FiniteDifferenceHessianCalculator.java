@@ -11,10 +11,11 @@ import org.slf4j.LoggerFactory;
 public class FiniteDifferenceHessianCalculator {
 
     private static final Logger log = LoggerFactory.getLogger(FiniteDifferenceHessianCalculator.class);
+    private static final String LOG_TAG = "[FINITE DIFFERENCE HESSIAN]";
     private static final double EPSILON_CUBE_ROOT = Math.cbrt(1.11e-16); // ~ 4.8e-6
 
     public SymmetricMatrix computeHessian(MultivariateFunction function, Vector point) {
-        log.trace("Computing numerical Hessian at point: {}", point);
+        log.trace("{} computeHessianStart point={}", LOG_TAG, point);
 
         int dim = point.size();
         double[] x = point.toArray();
@@ -73,6 +74,7 @@ public class FiniteDifferenceHessianCalculator {
             }
         }
 
+        log.debug("{} computeHessianCompleted dimension={}", LOG_TAG, dim);
         return new DenseSymmetricMatrix(dim, packedValue);
     }
 }

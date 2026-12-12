@@ -11,7 +11,8 @@ import org.statistics.tools.Histogram;
  */
 public final class HistogramPlotter {
 
-    private static final Logger logger = LoggerFactory.getLogger(HistogramPlotter.class);
+    private static final Logger log = LoggerFactory.getLogger(HistogramPlotter.class);
+    private static final String LOG_TAG = "[HISTOGRAM PLOTTER]";
 
     private HistogramPlotter() {
     }
@@ -20,9 +21,10 @@ public final class HistogramPlotter {
      * Affiche un histogramme dans une fenetre graphique.
      */
     public static void showHistogram(Histogram histogram, String title, GraphicSeriesStyle style) {
-        logger.trace("Entering showHistogram with title={}", title);
+        log.trace("{} showHistogramStart title={}", LOG_TAG, title);
 
         if (histogram == null) {
+            log.error("{} invalidArgument reason=nullHistogram", LOG_TAG);
             throw new IllegalArgumentException("Histogram cannot be null");
         }
 
@@ -38,6 +40,6 @@ public final class HistogramPlotter {
         graphic.addSeries(series);
         graphic.show();
 
-        logger.debug("Exiting showHistogram with binCount={}", binCount);
+        log.debug("{} showHistogramCompleted title={} binCount={}", LOG_TAG, title, binCount);
     }
 }
