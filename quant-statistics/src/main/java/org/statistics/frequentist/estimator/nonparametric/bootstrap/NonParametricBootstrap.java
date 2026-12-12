@@ -15,6 +15,7 @@ import java.util.random.RandomGenerator;
 public class NonParametricBootstrap {
 
     private static final Logger log = LoggerFactory.getLogger(NonParametricBootstrap.class);
+    private static final String LOG_TAG = "[NON PARAMETRIC BOOTSTRAP]";
 
     private final int resampleCount;
     private final RandomGenerator rng;
@@ -40,7 +41,7 @@ public class NonParametricBootstrap {
 
         log.info("Starting Non-Parametric Bootstrap: data size={}, resample count={}", n, resampleCount);
 
-        return PerformanceMonitor.measure(log, "Execution: Non-Parametric Bootstrap", () -> {
+        return PerformanceMonitor.measure(log, LOG_TAG, "bootstrap", () -> {
             PointEstimate<Double> originalEstimate = estimator.estimate(data);
             double[] estimates = new double[resampleCount];
 

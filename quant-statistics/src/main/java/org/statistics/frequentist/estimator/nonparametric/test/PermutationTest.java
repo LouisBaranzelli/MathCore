@@ -18,6 +18,7 @@ import java.util.Random;
 public class PermutationTest {
 
     private static final Logger log = LoggerFactory.getLogger(PermutationTest.class);
+    private static final String LOG_TAG = "[PERMUTATION TEST]";
 
     private final int numberOfPermutations;
     private final Random random;
@@ -45,7 +46,7 @@ public class PermutationTest {
      */
     public double evaluate(Vector vectorA, Vector vectorB, TwoVectorsStatistic statistic) {
 
-        return PerformanceMonitor.measure(log, "Exécute un test de permutation bilatéral (two-sided).", () -> {
+        return PerformanceMonitor.measure(log, LOG_TAG, "permutationTest", () -> {
 
             double observedStat = statistic.compute(vectorA, vectorB);
 

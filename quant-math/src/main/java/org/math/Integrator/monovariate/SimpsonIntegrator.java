@@ -3,7 +3,6 @@ package org.math.Integrator.monovariate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Objects;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -14,6 +13,7 @@ import java.util.function.ToDoubleFunction;
 public class SimpsonIntegrator implements NumericalIntegrator {
 
     private static final Logger log = LoggerFactory.getLogger(SimpsonIntegrator.class);
+    private static final String LOG_TAG = "[SIMPSON INTEGRATOR]";
     private static final int DEFAULT_INTERVALS = 1000;
 
     private final int intervals;
@@ -24,11 +24,12 @@ public class SimpsonIntegrator implements NumericalIntegrator {
 
     public SimpsonIntegrator(int intervals) {
         if (intervals <= 0) {
+            log.error("{} invalidArgument reason=nonPositiveIntervals intervals={}", LOG_TAG, intervals);
             throw new IllegalArgumentException("Number of intervals must be strictly positive: " + intervals);
         }
         // Simpson's rule strictly requires an even number of intervals
         if (intervals % 2 != 0) {
-            log.warn("Number of intervals ({}) must be even for Simpson's rule. Adjusting to {}.", intervals, intervals + 1);
+            log.warn("{} oddIntervalsAdjusted requested={} used={}", LOG_TAG, intervals, intervals + 1);
             this.intervals = intervals + 1;
         } else {
             this.intervals = intervals;
@@ -37,11 +38,15 @@ public class SimpsonIntegrator implements NumericalIntegrator {
 
     @Override
     public double integrate(ToDoubleFunction<Double> f, double a, double b) {
-        Objects.requireNonNull(f, "Function f cannot be null");
+        log.trace("{} integrateStart a={} b={} intervals={}", LOG_TAG, a, b, intervals);
+        if (f == null) {
+            log.error("{} invalidArgument reason=nullFunction", LOG_TAG);
+            throw new NullPointerException("Function f cannot be null");
+        }
         validateIntegrationBounds(a, b);
 
         if (a == b) {
-            log.debug("Integration bounds are identical (a = b = {}). Returning 0.0.", a);
+            log.debug("{} integrateCompleted reason=emptyInterval a={} result=0.0", LOG_TAG, a);
             return 0.0;
         }
 
@@ -59,7 +64,7 @@ public class SimpsonIntegrator implements NumericalIntegrator {
         }
 
         double result = (h / 3.0) * sum;
-        log.debug("Simpson integration computed over [{}, {}] with {} intervals. Result = {}", a, b, intervals, result);
+        log.debug("{} integrateCompleted a={} b={} intervals={} result={}", LOG_TAG, a, b, intervals, result);
 
         return result;
     }

@@ -20,6 +20,7 @@ import java.util.Arrays;
 public class NelderMeadOptimizer implements MultivariateOptimizer {
 
     private static final Logger log = LoggerFactory.getLogger(NelderMeadOptimizer.class);
+    private static final String LOG_TAG = "[NELDER MEAD OPTIMIZER]";
 
     private final double alpha; // Coefficient de réflexion (> 0)
     private final double gamma; // Coefficient d'expansion (> 1)
@@ -48,6 +49,7 @@ public class NelderMeadOptimizer implements MultivariateOptimizer {
     @Override
     public OptimizationResult optimize(MultivariateFunction function, Vector initialGuess) {
         int n = initialGuess.size();
+        log.trace("{} optimizeStart dimension={} tolerance={} maxIterations={}", LOG_TAG, n, tolerance, maxIterations);
 
         PointValuePair[] simplex = buildInitialSimplex(function, initialGuess, stepSize);
 
@@ -59,7 +61,7 @@ public class NelderMeadOptimizer implements MultivariateOptimizer {
             PointValuePair secondWorst = simplex[n - 1];
 
             if (isConverged(simplex, tolerance)) {
-                log.trace("Nelder-Mead converged in {} iterations", iter);
+                log.debug("{} optimizeCompleted criterion=converged iterations={} value={}", LOG_TAG, iter, best.value);
                 return new OptimizationResult(
                         best.point,
                         best.value,
@@ -121,8 +123,8 @@ public class NelderMeadOptimizer implements MultivariateOptimizer {
             }
         }
 
-        log.warn("Nelder-Mead optimization exceeded maximum iterations: {}", maxIterations);
         Arrays.sort(simplex);
+        log.warn("{} maxIterationsReached maxIterations={} value={}", LOG_TAG, maxIterations, simplex[0].value);
         return new OptimizationResult(
                 simplex[0].point,
                 simplex[0].value,

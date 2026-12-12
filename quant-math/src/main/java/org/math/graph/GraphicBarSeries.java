@@ -11,7 +11,8 @@ import org.slf4j.LoggerFactory;
 @Getter
 public class GraphicBarSeries extends GraphicSeries {
 
-    private static final Logger logger = LoggerFactory.getLogger(GraphicBarSeries.class);
+    private static final Logger log = LoggerFactory.getLogger(GraphicBarSeries.class);
+    private static final String LOG_TAG = "[GRAPHIC BAR SERIES]";
 
     private final double[] xStart;
     private final double[] xEnd;
@@ -22,48 +23,41 @@ public class GraphicBarSeries extends GraphicSeries {
      */
     public GraphicBarSeries(String name, double[] xStart, double[] xEnd, double[] yValues, GraphicSeriesStyle style) {
         super(name, midpoints(xStart, xEnd), toVector(yValues), style);
-        logger.trace("Entering GraphicBarSeries constructor with name={}, count={}",
-                name, yValues == null ? null : yValues.length);
-
         validate(xStart, xEnd, yValues);
         this.xStart = Arrays.copyOf(xStart, xStart.length);
         this.xEnd = Arrays.copyOf(xEnd, xEnd.length);
         this.yValues = Arrays.copyOf(yValues, yValues.length);
 
-        logger.debug("Exiting GraphicBarSeries constructor with count={}", this.yValues.length);
+        log.debug("{} constructorCompleted name={} size={}", LOG_TAG, name, this.yValues.length);
     }
 
     private static void validate(double[] xStart, double[] xEnd, double[] yValues) {
-        logger.trace("Entering validate");
         if (xStart == null || xEnd == null || yValues == null) {
+            log.error("{} invalidArgument reason=nullArray", LOG_TAG);
             throw new IllegalArgumentException("Arrays cannot be null");
         }
         if (xStart.length != yValues.length || xEnd.length != yValues.length || yValues.length == 0) {
+            log.error("{} invalidArgument reason=sizeMismatchOrEmpty xStartSize={} xEndSize={} ySize={}",
+                    LOG_TAG, xStart.length, xEnd.length, yValues.length);
             throw new IllegalArgumentException("Arrays must be non-empty and of equal length");
         }
-        logger.debug("Exiting validate with length={}", yValues.length);
     }
 
     // midpoints(...) et toVector(...) à adapter à ton Vector existant
     private static org.math.vector.Vector midpoints(double[] xStart, double[] xEnd) {
-        logger.trace("Entering midpoints");
         validate(xStart, xEnd, new double[xStart == null ? 0 : xStart.length]);
         double[] centers = new double[xStart.length];
         for (int i = 0; i < xStart.length; i++) {
             centers[i] = 0.5 * (xStart[i] + xEnd[i]);
         }
-        org.math.vector.Vector result = new org.math.vector.ArrayVector(centers);
-        logger.debug("Exiting midpoints with size={}", centers.length);
-        return result;
+        return new org.math.vector.ArrayVector(centers);
     }
 
     private static org.math.vector.Vector toVector(double[] values) {
-        logger.trace("Entering toVector");
         if (values == null) {
+            log.error("{} invalidArgument reason=nullValues", LOG_TAG);
             throw new IllegalArgumentException("Values cannot be null");
         }
-        org.math.vector.Vector result = new org.math.vector.ArrayVector(Arrays.copyOf(values, values.length));
-        logger.debug("Exiting toVector with size={}", values.length);
-        return result;
+        return new org.math.vector.ArrayVector(Arrays.copyOf(values, values.length));
     }
 }

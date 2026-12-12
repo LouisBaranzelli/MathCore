@@ -11,7 +11,8 @@ import org.slf4j.LoggerFactory;
 @Getter
 public class Histogram {
 
-    private static final Logger logger = LoggerFactory.getLogger(Histogram.class);
+    private static final Logger log = LoggerFactory.getLogger(Histogram.class);
+    private static final String LOG_TAG = "[HISTOGRAM]";
 
     private final double[] edges;
     private final double[] counts;
@@ -21,13 +22,14 @@ public class Histogram {
      * Construit un histogramme a classes de largeur constante.
      */
     public Histogram(double[] values, int binCount) {
-        logger.trace("Entering Histogram constructor with valuesLength={}, binCount={}",
-                values == null ? null : values.length, binCount);
+        log.trace("{} constructorStart size={} binCount={}", LOG_TAG, values == null ? null : values.length, binCount);
 
         if (values == null || values.length == 0) {
+            log.error("{} invalidArgument reason=nullOrEmptyValues", LOG_TAG);
             throw new IllegalArgumentException("Values cannot be null or empty");
         }
         if (binCount < 1) {
+            log.error("{} invalidArgument reason=binCountTooSmall binCount={}", LOG_TAG, binCount);
             throw new IllegalArgumentException("Bin count must be at least 1");
         }
 
@@ -35,6 +37,7 @@ public class Histogram {
         double max = Double.NEGATIVE_INFINITY;
         for (double v : values) {
             if (!Double.isFinite(v)) {
+                log.error("{} invalidArgument reason=nonFiniteValue value={}", LOG_TAG, v);
                 throw new IllegalArgumentException("Values must be finite");
             }
             if (v < min) {
@@ -46,7 +49,7 @@ public class Histogram {
         }
 
         if (min == max) {
-            logger.warn("All sample values are identical ({}), expanding range slightly", min);
+            log.warn("{} degenerateRange reason=identicalValues value={} action=expandRange", LOG_TAG, min);
             min -= 0.5;
             max += 0.5;
         }
@@ -73,36 +76,27 @@ public class Histogram {
             this.densities[i] = this.counts[i] / (total * width);
         }
 
-        logger.debug("Exiting Histogram constructor with binCount={}, min={}, max={}", binCount, min, max);
+        log.debug("{} constructorCompleted binCount={} min={} max={}", LOG_TAG, binCount, min, max);
     }
 
     /**
      * Retourne une copie defensive des bornes de classes.
      */
     public double[] getEdges() {
-        logger.trace("Entering getEdges");
-        double[] copy = Arrays.copyOf(this.edges, this.edges.length);
-        logger.debug("Exiting getEdges with length={}", copy.length);
-        return copy;
+        return Arrays.copyOf(this.edges, this.edges.length);
     }
 
     /**
      * Retourne une copie defensive des effectifs par classe.
      */
     public double[] getCounts() {
-        logger.trace("Entering getCounts");
-        double[] copy = Arrays.copyOf(this.counts, this.counts.length);
-        logger.debug("Exiting getCounts with length={}", copy.length);
-        return copy;
+        return Arrays.copyOf(this.counts, this.counts.length);
     }
 
     /**
      * Retourne une copie defensive des densites par classe.
      */
     public double[] getDensities() {
-        logger.trace("Entering getDensities");
-        double[] copy = Arrays.copyOf(this.densities, this.densities.length);
-        logger.debug("Exiting getDensities with length={}", copy.length);
-        return copy;
+        return Arrays.copyOf(this.densities, this.densities.length);
     }
 }

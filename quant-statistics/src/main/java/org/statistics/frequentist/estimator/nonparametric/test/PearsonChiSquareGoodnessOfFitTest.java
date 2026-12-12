@@ -13,6 +13,7 @@ import java.util.Map;
 public class PearsonChiSquareGoodnessOfFitTest {
 
     private static final Logger log = LoggerFactory.getLogger(PearsonChiSquareGoodnessOfFitTest.class);
+    private static final String LOG_TAG = "[PEARSON CHI SQUARE TEST]";
 
     /**
      * Exécute le test du Chi-deux de Pearson.
@@ -26,7 +27,7 @@ public class PearsonChiSquareGoodnessOfFitTest {
                                         int estimatedParametersCount) {
 
 
-        return PerformanceMonitor.measure(log, "Exécution:  test du Chi-deux de Pearson", () -> {
+        return PerformanceMonitor.measure(log, LOG_TAG, "goodnessOfFitTest", () -> {
 
             if (observedData == null || theoreticalDist == null) {
                 log.error("Observed data or theoretical distribution cannot be null.");

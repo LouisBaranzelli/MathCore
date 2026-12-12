@@ -20,6 +20,7 @@ import org.math.common.PerformanceMonitor;
 public class MaximumLikelihoodEstimator {
 
     private static final Logger log = LoggerFactory.getLogger(MaximumLikelihoodEstimator.class);
+    private static final String LOG_TAG = "[MAXIMUM LIKELIHOOD ESTIMATOR]";
 
     private final MultivariateOptimizer optimizer;
 
@@ -41,7 +42,7 @@ public class MaximumLikelihoodEstimator {
 
         log.info("Starting Maximum Likelihood Estimation for model: {}, sample size={}", parametricModel.getClass().getSimpleName(), datas.size());
 
-        return PerformanceMonitor.measure(log, "Execution: Maximum Likelihood Estimation", () -> {
+        return PerformanceMonitor.measure(log, LOG_TAG, "estimate", () -> {
             MultivariateFunction nllFunction = new NegativeLogLikelihoodFunction(datas, parametricModel);
             OptimizationResult result = optimizer.optimize(nllFunction, initialGuess);
 

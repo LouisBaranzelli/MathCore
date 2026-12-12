@@ -32,7 +32,8 @@ import org.slf4j.LoggerFactory;
 @Setter
 public class Graphic {
 
-    private static final Logger logger = LoggerFactory.getLogger(Graphic.class);
+    private static final Logger log = LoggerFactory.getLogger(Graphic.class);
+    private static final String LOG_TAG = "[GRAPHIC]";
 
     private String title;
     private String xAxisLabel;
@@ -47,35 +48,33 @@ public class Graphic {
      */
     public Graphic() {
         this("Graphique", "X", "Y");
-        logger.trace("Entering default Graphic constructor");
-        logger.debug("Exiting default Graphic constructor");
     }
 
     /**
      * Cree un graphique avec titre et libelles d'axes.
      */
     public Graphic(String title, String xAxisLabel, String yAxisLabel) {
-        logger.trace("Entering Graphic constructor with title={}, xAxisLabel={}, yAxisLabel={}",
-                title, xAxisLabel, yAxisLabel);
+        log.trace("{} constructorStart title={} xAxisLabel={} yAxisLabel={}", LOG_TAG, title, xAxisLabel, yAxisLabel);
         this.title = title;
         this.xAxisLabel = xAxisLabel;
         this.yAxisLabel = yAxisLabel;
         this.showGrid = true;
         this.showLegend = true;
         this.seriesList = new ArrayList<>();
-        logger.debug("Exiting Graphic constructor");
+        log.debug("{} constructorCompleted title={}", LOG_TAG, title);
     }
 
     /**
      * Ajoute une serie existante au graphique.
      */
     public Graphic addSeries(GraphicSeries series) {
-        logger.trace("Entering addSeries with series={}", series == null ? null : series.getName());
+        log.trace("{} addSeriesStart series={}", LOG_TAG, series == null ? null : series.getName());
         if (series == null) {
+            log.error("{} invalidArgument reason=nullSeries", LOG_TAG);
             throw new IllegalArgumentException("Series cannot be null");
         }
         this.seriesList.add(series);
-        logger.debug("Exiting addSeries with seriesCount={}", this.seriesList.size());
+        log.debug("{} addSeriesCompleted series={} seriesCount={}", LOG_TAG, series.getName(), this.seriesList.size());
         return this;
     }
 
@@ -83,11 +82,8 @@ public class Graphic {
      * Cree et ajoute une serie lineaire a partir de vecteurs X et Y.
      */
     public GraphicSeries addSeries(String name, Vector x, Vector y) {
-        logger.trace("Entering addSeries with name={}, xSize={}, ySize={}",
-                name, x == null ? null : x.size(), y == null ? null : y.size());
         GraphicSeries series = new GraphicSeries(name, x, y);
         addSeries(series);
-        logger.debug("Exiting addSeries for series={}", name);
         return series;
     }
 
@@ -95,9 +91,9 @@ public class Graphic {
      * Retire une serie du graphique.
      */
     public boolean removeSeries(GraphicSeries series) {
-        logger.trace("Entering removeSeries with series={}", series == null ? null : series.getName());
+        log.trace("{} removeSeriesStart series={}", LOG_TAG, series == null ? null : series.getName());
         boolean removed = this.seriesList.remove(series);
-        logger.debug("Exiting removeSeries with removed={}", removed);
+        log.debug("{} removeSeriesCompleted removed={} seriesCount={}", LOG_TAG, removed, this.seriesList.size());
         return removed;
     }
 
@@ -105,26 +101,22 @@ public class Graphic {
      * Supprime toutes les series du graphique.
      */
     public void clearAllSeries() {
-        logger.trace("Entering clearAllSeries");
+        log.trace("{} clearAllSeriesStart seriesCount={}", LOG_TAG, this.seriesList.size());
         this.seriesList.clear();
-        logger.debug("Exiting clearAllSeries");
+        log.debug("{} clearAllSeriesCompleted", LOG_TAG);
     }
 
     /**
      * Retourne une vue non modifiable des series.
      */
     public List<GraphicSeries> getSeriesList() {
-        logger.trace("Entering getSeriesList");
-        List<GraphicSeries> view = Collections.unmodifiableList(seriesList);
-        logger.debug("Exiting getSeriesList with size={}", view.size());
-        return view;
+        return Collections.unmodifiableList(seriesList);
     }
 
     /**
      * Calcule la borne inferieure globale sur l'axe X.
      */
     public double getXMin() {
-        logger.trace("Entering getXMin");
         double min = Double.POSITIVE_INFINITY;
         for (GraphicSeries s : seriesList) {
             if (s instanceof GraphicBarSeries barSeries) {
@@ -140,16 +132,13 @@ public class Graphic {
                 }
             }
         }
-        double result = Double.isFinite(min) ? min : 0.0;
-        logger.debug("Exiting getXMin with xMin={}", result);
-        return result;
+        return Double.isFinite(min) ? min : 0.0;
     }
 
     /**
      * Calcule la borne superieure globale sur l'axe X.
      */
     public double getXMax() {
-        logger.trace("Entering getXMax");
         double max = Double.NEGATIVE_INFINITY;
         for (GraphicSeries s : seriesList) {
             if (s instanceof GraphicBarSeries barSeries) {
@@ -165,35 +154,25 @@ public class Graphic {
                 }
             }
         }
-        double result = Double.isFinite(max) ? max : 1.0;
-        logger.debug("Exiting getXMax with xMax={}", result);
-        return result;
+        return Double.isFinite(max) ? max : 1.0;
     }
 
     /**
      * Calcule la borne inferieure globale sur l'axe Y.
      */
     public double getYMin() {
-        logger.trace("Entering getYMin");
-        double result = seriesList.stream().mapToDouble(s -> minOfVector(s.getYData())).min().orElse(0.0);
-        logger.debug("Exiting getYMin with yMin={}", result);
-        return result;
+        return seriesList.stream().mapToDouble(s -> minOfVector(s.getYData())).min().orElse(0.0);
     }
 
     /**
      * Calcule la borne superieure globale sur l'axe Y.
      */
     public double getYMax() {
-        logger.trace("Entering getYMax");
-        double result = seriesList.stream().mapToDouble(s -> maxOfVector(s.getYData())).max().orElse(1.0);
-        logger.debug("Exiting getYMax with yMax={}", result);
-        return result;
+        return seriesList.stream().mapToDouble(s -> maxOfVector(s.getYData())).max().orElse(1.0);
     }
 
     private static double minOfVector(Vector vec) {
-        logger.trace("Entering minOfVector with size={}", vec == null ? null : vec.size());
         if (vec == null || vec.size() == 0) {
-            logger.debug("Exiting minOfVector with default 0.0");
             return 0.0;
         }
         double min = vec.getValue(0);
@@ -202,14 +181,11 @@ public class Graphic {
                 min = vec.getValue(i);
             }
         }
-        logger.debug("Exiting minOfVector with min={}", min);
         return min;
     }
 
     private static double maxOfVector(Vector vec) {
-        logger.trace("Entering maxOfVector with size={}", vec == null ? null : vec.size());
         if (vec == null || vec.size() == 0) {
-            logger.debug("Exiting maxOfVector with default 0.0");
             return 0.0;
         }
         double max = vec.getValue(0);
@@ -218,7 +194,6 @@ public class Graphic {
                 max = vec.getValue(i);
             }
         }
-        logger.debug("Exiting maxOfVector with max={}", max);
         return max;
     }
 
@@ -226,16 +201,14 @@ public class Graphic {
      * Affiche le graphique dans une fenetre de taille par defaut.
      */
     public void show() {
-        logger.trace("Entering show");
         show(800, 600);
-        logger.debug("Exiting show");
     }
 
     /**
      * Affiche le graphique dans une fenetre aux dimensions donnees.
      */
     public void show(int width, int height) {
-        logger.trace("Entering show with width={}, height={}", width, height);
+        log.trace("{} showStart title={} width={} height={}", LOG_TAG, title, width, height);
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame(this.getTitle());
             frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -244,16 +217,16 @@ public class Graphic {
             frame.add(new GraphicPanel(this));
             frame.setVisible(true);
         });
-        logger.debug("Exiting show with width={}, height={}", width, height);
+        log.debug("{} showScheduled title={}", LOG_TAG, title);
     }
 
     /**
      * Exporte le graphique vers un fichier image.
      */
     public void save(File file, int width, int height) throws IOException {
-        logger.trace("Entering save with file={}, width={}, height={}",
-                file == null ? null : file.getPath(), width, height);
+        log.trace("{} saveStart file={} width={} height={}", LOG_TAG, file == null ? null : file.getPath(), width, height);
         if (file == null) {
+            log.error("{} invalidArgument reason=nullFile", LOG_TAG);
             throw new IllegalArgumentException("File cannot be null");
         }
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -273,21 +246,21 @@ public class Graphic {
 
         boolean written = ImageIO.write(image, format, file);
         if (!written) {
+            log.error("{} saveFailed reason=unsupportedFormat format={} file={}", LOG_TAG, format, file.getPath());
             throw new IOException("Unsupported image format: " + format);
         }
-        logger.debug("Exiting save with format={}", format);
+        log.info("{} saveCompleted file={} format={} width={} height={}", LOG_TAG, file.getPath(), format, width, height);
     }
 
     /**
      * Exporte le graphique vers un chemin fichier en 800x600.
      */
     public void save(String filePath) throws IOException {
-        logger.trace("Entering save with filePath={}", filePath);
         if (filePath == null) {
+            log.error("{} invalidArgument reason=nullFilePath", LOG_TAG);
             throw new IllegalArgumentException("File path cannot be null");
         }
         save(new File(filePath), 800, 600);
-        logger.debug("Exiting save with filePath={}", filePath);
     }
 
     private static class GraphicPanel extends JPanel {
