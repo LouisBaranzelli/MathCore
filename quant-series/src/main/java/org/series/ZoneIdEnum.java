@@ -1,9 +1,10 @@
 package org.series;
 
 import lombok.Getter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.ZoneId;
-import java.util.Objects;
 
 
 @Getter
@@ -42,16 +43,23 @@ public enum ZoneIdEnum {
         this.zoneId = ZoneId.of(id); // Instanciation garantie valide au chargement de l'enum
     }
 
+    private static final Logger log = LoggerFactory.getLogger(ZoneIdEnum.class);
+    private static final String LOG_TAG = "[ZONE ID ENUM]";
+
     /**
      * Recherche un ZoneIdEnum à partir d'une chaîne de caractères (ex: "Europe/Paris" ou "UTC").
      */
     public static ZoneIdEnum fromId(String id) {
-        Objects.requireNonNull(id, "ZoneId cannot be null");
+        if (id == null) {
+            log.error("{} invalidArgument reason=nullZoneId", LOG_TAG);
+            throw new NullPointerException("ZoneId cannot be null");
+        }
         for (ZoneIdEnum zone : values()) {
             if (zone.getId().equalsIgnoreCase(id.trim())) {
                 return zone;
             }
         }
+        log.error("{} invalidArgument reason=unknownZoneId zoneId={}", LOG_TAG, id);
         throw new IllegalArgumentException("Unknown or unsupported ZoneId: " + id);
     }
 }

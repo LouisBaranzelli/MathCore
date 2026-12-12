@@ -1,6 +1,12 @@
 package org.series.timegrid;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class IrregularTimeGrid implements TimeGrid {
+
+    private static final Logger log = LoggerFactory.getLogger(IrregularTimeGrid.class);
+    private static final String LOG_TAG = "[IRREGULAR TIME GRID]";
 
     private final long[] timestamps;
 /*
@@ -28,11 +34,13 @@ public class IrregularTimeGrid implements TimeGrid {
 
     public void validate(long[] values) {
         if (values == null || values.length == 0) {
+            log.error("{} invalidArgument reason=nullOrEmptyTimestamps", LOG_TAG);
             throw new IllegalArgumentException("Time serie cannot be empty");
         }
 
         for (int i = 0; i < values.length; i++) {
             if (i > 0 && values[i] <= values[i - 1]) {
+                log.error("{} invalidArgument reason=notStrictlyIncreasing index={} previous={} current={}", LOG_TAG, i, values[i - 1], values[i]);
                 throw new IllegalArgumentException("Timestamps must be strictly increasing. Violation at index " + i);
             }
         }
