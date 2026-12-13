@@ -13,11 +13,12 @@ import org.statistics.frequentist.estimator.parametric.model.ParametricModel;
 public class ChiSquaredModel implements ParametricModel<ChiSquaredDistribution> {
 
     private static final Logger log = LoggerFactory.getLogger(ChiSquaredModel.class);
+    private static final String LOG_TAG = "[CHI SQUARED MODEL]";
 
     @Override
     public boolean isValidParameterSet(Vector params) {
         if (params == null || params.size() != 1) {
-            log.debug("Invalid parameter vector size: expected 1 (degrees of freedom), got {}", params == null ? "null" : params.size());
+            log.debug("{} invalidParameters reason=wrongSize expected=1 actual={}", LOG_TAG, params == null ? null : params.size());
             return false;
         }
         double kDouble = params.getValue(0);
@@ -26,7 +27,7 @@ public class ChiSquaredModel implements ParametricModel<ChiSquaredDistribution> 
                 && kDouble > 0.0 && kDouble == Math.floor(kDouble);
 
         if (!valid) {
-            log.warn("Invalid parameter value for ChiSquared degrees of freedom: k={}", kDouble);
+            log.debug("{} invalidParameters reason=outOfDomain degreesOfFreedom={}", LOG_TAG, kDouble);
         }
         return valid;
     }
@@ -49,6 +50,7 @@ public class ChiSquaredModel implements ParametricModel<ChiSquaredDistribution> 
     @Override
     public double mean(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=mean theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for mean calculation.");
         }
         return theta.getValue(0);
@@ -57,6 +59,7 @@ public class ChiSquaredModel implements ParametricModel<ChiSquaredDistribution> 
     @Override
     public double variance(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=variance theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for variance calculation.");
         }
         double k = theta.getValue(0);
@@ -66,11 +69,10 @@ public class ChiSquaredModel implements ParametricModel<ChiSquaredDistribution> 
     @Override
     public ChiSquaredDistribution createDistribution(Vector params) {
         if (!isValidParameterSet(params)) {
-            log.error("Attempted to create ChiSquaredDistribution with invalid parameters: {}", params);
+            log.error("{} invalidArgument reason=invalidParameters operation=createDistribution params={}", LOG_TAG, params);
             throw new IllegalArgumentException("Invalid parameter vector for ChiSquaredDistribution: " + params);
         }
         int k = (int) params.getValue(0);
-        log.debug("Creating ChiSquaredDistribution with k={}", k);
         return new ChiSquaredDistribution(k);
     }
 }

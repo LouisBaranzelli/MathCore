@@ -14,7 +14,8 @@ import java.util.Objects;
  */
 public class GoodnessOfFitAnalyzer {
 
-    private static final Logger logger = LoggerFactory.getLogger(GoodnessOfFitAnalyzer.class);
+    private static final Logger log = LoggerFactory.getLogger(GoodnessOfFitAnalyzer.class);
+    private static final String LOG_TAG = "[GOODNESS OF FIT ANALYZER]";
     private static final int MIN_SAMPLE_SIZE = 30;
 
     /**
@@ -31,14 +32,14 @@ public class GoodnessOfFitAnalyzer {
      *                                   une loi du Chi-2 exacte, mais l'utilisation de k - 1 - s reste une approximation standard conservative.
      */
     public static ChiSquareTestResult testNormalityOrModel(Vector sample, ContinuousDistribution distribution, int estimatedParametersCount) {
-        logger.trace("Entering GoodnessOfFitAnalyzer with sampleSize={}, estimatedParametersCount={} for : {}",
-                sample != null ? sample.size() : null, estimatedParametersCount, distribution.getLabel());
-
         Objects.requireNonNull(sample, "Sample cannot be null");
         Objects.requireNonNull(distribution, "Distribution cannot be null");
+        log.trace("{} testNormalityOrModelStart size={} estimatedParametersCount={} distribution={}",
+                LOG_TAG, sample.size(), estimatedParametersCount, distribution.getLabel());
 
         int n = sample.size();
         if (n < MIN_SAMPLE_SIZE) {
+            log.error("{} invalidArgument reason=sampleTooSmall size={} minimum={}", LOG_TAG, n, MIN_SAMPLE_SIZE);
             throw new IllegalArgumentException("Sample size (" + n + ") is too small for asymptotic chi-square test. Minimum required: " + MIN_SAMPLE_SIZE);
         }
 
@@ -50,7 +51,8 @@ public class GoodnessOfFitAnalyzer {
         ChiSquareGoodnessOfFitTest testEngine = new ChiSquareGoodnessOfFitTest(distribution);
         ChiSquareTestResult result = testEngine.computeStatistic(binBounds, observedCounts, estimatedParametersCount);
 
-        logger.debug("Exiting testNormalityOrModel with statistic={}, pValue={}", result.getStatistic(), result.getPValue());
+        log.info("{} testNormalityOrModelCompleted distribution={} size={} statistic={} pValue={}",
+                LOG_TAG, distribution.getLabel(), n, result.getStatistic(), result.getPValue());
         return result;
     }
 

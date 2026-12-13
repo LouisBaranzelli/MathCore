@@ -33,6 +33,7 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
      */
 
     private static final Logger log = LoggerFactory.getLogger(GridBayesianInferenceEngine.class);
+    private static final String LOG_TAG = "[GRID BAYESIAN INFERENCE ENGINE]";
 
     private final ParametricModel<?> model;
     private final NumericalIntegrator integrator;
@@ -59,9 +60,11 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
             Random random) {
 
         if (thetaMin >= thetaMax) {
+            log.error("{} invalidArgument reason=emptyThetaRange thetaMin={} thetaMax={}", LOG_TAG, thetaMin, thetaMax);
             throw new IllegalArgumentException("thetaMin must be strictly less than thetaMax");
         }
         if (gridPoints < 2) {
+            log.error("{} invalidArgument reason=gridPointsTooSmall gridPoints={}", LOG_TAG, gridPoints);
             throw new IllegalArgumentException("gridPoints must be at least 2");
         }
         this.model = Objects.requireNonNull(model, "Model cannot be null");
@@ -74,7 +77,7 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
 
     @Override
     public ContinuousDistribution computePosterior(MonovariateBayesianPrior prior, Vector data) {
-        log.trace("computePosteriorDistribution called with data size: {}", data != null ? data.size() : 0);
+        log.trace("{} computePosteriorStart size={}", LOG_TAG, data != null ? data.size() : null);
 
         Objects.requireNonNull(prior, "Prior cannot be null");
         Objects.requireNonNull(data, "Data vector cannot be null");
@@ -84,7 +87,7 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
         );
 
         if (normalizingConstant <= 0.0 || Double.isNaN(normalizingConstant)) {
-            log.error("Invalid normalizing constant computed: {}", normalizingConstant);
+            log.error("{} computePosteriorFailed reason=invalidNormalizingConstant normalizingConstant={}", LOG_TAG, normalizingConstant);
             throw new IllegalStateException("Normalizing constant must be strictly positive.");
         }
 
@@ -97,8 +100,9 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
             return (likelihood * prior.density(theta)) / normalizingConstant;
         };
 
-        log.debug("Posterior density formulated successfully over parameter range [{}, {}]", thetaMin, thetaMax);
-
-        return GridDiscretizedDistribution.fromDensity(posteriorDensity, thetaMin, thetaMax, gridPoints, integrator);
+        ContinuousDistribution posterior = GridDiscretizedDistribution.fromDensity(posteriorDensity, thetaMin, thetaMax, gridPoints, integrator);
+        log.info("{} computePosteriorCompleted size={} normalizingConstant={} thetaMin={} thetaMax={} gridPoints={}",
+                LOG_TAG, data.size(), normalizingConstant, thetaMin, thetaMax, gridPoints);
+        return posterior;
     }
 }

@@ -16,29 +16,24 @@ import org.statistics.multivariate.DenseCovarianceMatrix;
 public class MultipleLinearLeastSquaresEstimator implements MatrixRegressionEstimator<MultipleLinearRegressionResult> {
 
     private static final Logger log = LoggerFactory.getLogger(MultipleLinearLeastSquaresEstimator.class);
+    private static final String LOG_TAG = "[MULTIPLE LINEAR LEAST SQUARES]";
     private static final double EPSILON = 1e-12;
 
     /**
      * Estime le vecteur des coefficients beta de taille k.
      */
     public Vector estimate(Matrix x, Vector y) {
-        log.trace("estimate called with xRows={}, xCols={}, ySize={}",
-                x == null ? -1 : x.rowCount(),
-                x == null ? -1 : x.columnCount(),
-                y == null ? -1 : y.size());
-        Vector betaHat = fit(x, y).coefficients();
-        log.debug("estimate completed with covariateCount={}", betaHat.size());
-        return betaHat;
+        return fit(x, y).coefficients();
     }
 
     /**
      * Ajuste le modèle linéaire multiple Y = X * beta + epsilon par moindres carrés ordinaires.
      */
     public MultipleLinearRegressionResult fit(Matrix x, Vector y) {
-        log.trace("fit called with xRows={}, xCols={}, ySize={}",
-                x == null ? -1 : x.rowCount(),
-                x == null ? -1 : x.columnCount(),
-                y == null ? -1 : y.size());
+        log.trace("{} fitStart rows={} cols={} ySize={}", LOG_TAG,
+                x == null ? null : x.rowCount(),
+                x == null ? null : x.columnCount(),
+                y == null ? null : y.size());
         validateInputs(x, y);
 
         int n = x.rowCount();
@@ -81,7 +76,7 @@ public class MultipleLinearLeastSquaresEstimator implements MatrixRegressionEsti
                 betaHat, sigma, covMatrix, residuals, rSquared, n, k
         );
 
-        log.debug("fit completed: n={}, k={}, sigma={}, rSquared={}", n, k, sigma, rSquared);
+        log.info("{} fitCompleted size={} covariates={} sigma={} rSquared={}", LOG_TAG, n, k, sigma, rSquared);
         return result;
     }
 
@@ -97,17 +92,21 @@ public class MultipleLinearLeastSquaresEstimator implements MatrixRegressionEsti
 
     private void validateInputs(Matrix x, Vector y) {
         if (x == null || y == null) {
+            log.error("{} invalidArgument reason=nullInput", LOG_TAG);
             throw new IllegalArgumentException("Design matrix x and response vector y must not be null.");
         }
         int n = x.rowCount();
         int k = x.columnCount();
         if (k < 1) {
+            log.error("{} invalidArgument reason=noCovariate", LOG_TAG);
             throw new IllegalArgumentException("Design matrix x must have at least 1 column.");
         }
         if (y.size() != n) {
+            log.error("{} invalidArgument reason=sizeMismatch rows={} ySize={}", LOG_TAG, n, y.size());
             throw new IllegalArgumentException("Row count of x must match length of y.");
         }
         if (n <= k) {
+            log.error("{} invalidArgument reason=sampleTooSmall size={} covariates={}", LOG_TAG, n, k);
             throw new IllegalArgumentException("Sample size n must be strictly greater than number of covariates k.");
         }
     }

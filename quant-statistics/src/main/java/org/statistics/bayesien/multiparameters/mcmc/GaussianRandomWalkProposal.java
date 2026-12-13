@@ -2,15 +2,11 @@ package org.statistics.bayesien.multiparameters.mcmc;
 
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
 import java.util.Random;
 
 public class GaussianRandomWalkProposal implements ProposalDistribution {
-
-    private static final Logger log = LoggerFactory.getLogger(GaussianRandomWalkProposal.class);
 
     private final double stepSize;
     private final Random random;
@@ -22,8 +18,6 @@ public class GaussianRandomWalkProposal implements ProposalDistribution {
 
     @Override
     public Vector propose(Vector currentTheta) {
-        log.trace("propose called with currentTheta dimension: {}", currentTheta.size());
-
         int dim = currentTheta.size();
         double[] proposedValues = new double[dim];
 
@@ -31,8 +25,6 @@ public class GaussianRandomWalkProposal implements ProposalDistribution {
             proposedValues[i] = currentTheta.getValue(i) + random.nextGaussian() * stepSize;
         }
 
-        Vector proposed = new ArrayVector(proposedValues);
-        log.debug("Proposed new theta via Gaussian random walk with stepSize={}", stepSize);
-        return proposed;
+        return new ArrayVector(proposedValues);
     }
 }

@@ -7,6 +7,7 @@ import org.statistics.distributions.monovariate.continuous.ChiSquaredDistributio
 public class LikelihoodRatioTest {
 
     private static final Logger log = LoggerFactory.getLogger(LikelihoodRatioTest.class);
+    private static final String LOG_TAG = "[LIKELIHOOD RATIO TEST]";
 
 
 
@@ -19,7 +20,7 @@ public class LikelihoodRatioTest {
      */
     public static ChiSquareTestResult evaluate(double logLikelihoodFull, double logLikelihoodRestricted, int degreesOfFreedom) {
         if (degreesOfFreedom <= 0) {
-            log.error("Tentative d'évaluation d'un LRT avec des degrés de liberté invalides : {}", degreesOfFreedom);
+            log.error("{} invalidArgument reason=nonPositiveDegreesOfFreedom degreesOfFreedom={}", LOG_TAG, degreesOfFreedom);
             throw new IllegalArgumentException("Le nombre de degrés de liberté doit être strictement positif.");
         }
 
@@ -28,7 +29,7 @@ public class LikelihoodRatioTest {
 
         // Protection contre les micro-erreurs d'arrondi flottant
         if (lambda < 0.0) {
-            log.warn("Statistique lambda négative ({}), ajustée à 0.0 en raison d'erreurs d'arrondi.", lambda);
+            log.warn("{} negativeLambdaClamped lambda={} reason=roundingError", LOG_TAG, lambda);
             lambda = 0.0;
         }
 
@@ -36,7 +37,7 @@ public class LikelihoodRatioTest {
         ChiSquaredDistribution chiSquared = new ChiSquaredDistribution(degreesOfFreedom);
         double pValue = 1.0 - chiSquared.cdf(lambda);
 
-        log.debug("LRT évalué avec succès : lambda = {}, df = {}, p-value = {}", lambda, degreesOfFreedom, pValue);
+        log.debug("{} evaluateCompleted lambda={} degreesOfFreedom={} pValue={}", LOG_TAG, lambda, degreesOfFreedom, pValue);
 
         return new ChiSquareTestResult(lambda, degreesOfFreedom, pValue);
     }

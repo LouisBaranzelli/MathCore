@@ -9,7 +9,8 @@ import org.slf4j.LoggerFactory;
  */
 public class BernoulliDistribution implements DiscreteDistribution {
 
-    private static final Logger logger = LoggerFactory.getLogger(BernoulliDistribution.class);
+    private static final Logger log = LoggerFactory.getLogger(BernoulliDistribution.class);
+    private static final String LOG_TAG = "[BERNOULLI DISTRIBUTION]";
     private final double p;
 
     /**
@@ -19,7 +20,7 @@ public class BernoulliDistribution implements DiscreteDistribution {
      */
     public BernoulliDistribution(double p) {
         if (p < 0.0 || p > 1.0) {
-            logger.error("Invalid p parameter: {}. Parameter p must be between 0.0 and 1.0.", p);
+            log.error("{} invalidArgument reason=probabilityOutOfRange p={}", LOG_TAG, p);
             throw new IllegalArgumentException("Le paramètre p doit être compris entre 0.0 et 1.0.");
         }
         this.p = p;

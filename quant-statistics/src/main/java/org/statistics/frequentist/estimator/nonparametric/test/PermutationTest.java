@@ -29,7 +29,7 @@ public class PermutationTest {
 
     public PermutationTest(int numberOfPermutations, long seed) {
         if (numberOfPermutations <= 0) {
-            log.error("Number of permutations must be strictly positive: {}", numberOfPermutations);
+            log.error("{} invalidArgument reason=nonPositivePermutations numberOfPermutations={}", LOG_TAG, numberOfPermutations);
             throw new IllegalArgumentException("Number of permutations must be strictly positive.");
         }
         this.numberOfPermutations = numberOfPermutations;
@@ -65,7 +65,7 @@ public class PermutationTest {
             }
             double pValue = (double) (extremeCount + 1) / (numberOfPermutations + 1);
 
-            log.info("Permutation test completed: B = {}, extremeCount = {}, p-value = {}", numberOfPermutations, extremeCount, pValue);
+            log.info("{} permutationTestCompleted numberOfPermutations={} extremeCount={} pValue={}", LOG_TAG, numberOfPermutations, extremeCount, pValue);
             return pValue;
         });
     }

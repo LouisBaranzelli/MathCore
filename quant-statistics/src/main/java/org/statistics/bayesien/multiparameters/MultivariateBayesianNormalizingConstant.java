@@ -13,6 +13,7 @@ import java.util.function.ToDoubleFunction;
 public final class MultivariateBayesianNormalizingConstant {
 
     private static final Logger log = LoggerFactory.getLogger(MultivariateBayesianNormalizingConstant.class);
+    private static final String LOG_TAG = "[MULTIVARIATE BAYESIAN NORMALIZING CONSTANT]";
 
     private MultivariateBayesianNormalizingConstant() {
     }
@@ -44,8 +45,7 @@ public final class MultivariateBayesianNormalizingConstant {
         Objects.requireNonNull(thetaMin, "Theta min vector cannot be null");
         Objects.requireNonNull(thetaMax, "Theta max vector cannot be null");
 
-        log.trace("MultivariateBayesianNormalizingConstant called with data size: {}, dimension: {}",
-                data.size(), multivariatePrior.getDimension());
+        log.trace("{} computeStart size={} dimension={}", LOG_TAG, data.size(), multivariatePrior.getDimension());
 
         ToDoubleFunction<Vector> integrand = theta -> {
             double logLikelihood = SampleLikelihoodEvaluator.evaluateLogLikelihood(data, model, theta);
@@ -61,7 +61,7 @@ public final class MultivariateBayesianNormalizingConstant {
 
         double cn = integrator.integrate(integrand, thetaMin, thetaMax);
 
-        log.debug("Computed multivariate normalizing constant c_n = {} over {} dimensions", cn, multivariatePrior.getDimension());
+        log.debug("{} computeCompleted normalizingConstant={} dimension={}", LOG_TAG, cn, multivariatePrior.getDimension());
         return cn;
     }
 }

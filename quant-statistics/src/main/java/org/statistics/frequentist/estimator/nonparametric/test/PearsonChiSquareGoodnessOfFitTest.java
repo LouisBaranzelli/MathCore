@@ -30,12 +30,12 @@ public class PearsonChiSquareGoodnessOfFitTest {
         return PerformanceMonitor.measure(log, LOG_TAG, "goodnessOfFitTest", () -> {
 
             if (observedData == null || theoreticalDist == null) {
-                log.error("Observed data or theoretical distribution cannot be null.");
+                log.error("{} invalidArgument reason=nullInput", LOG_TAG);
                 throw new IllegalArgumentException("Observed data and theoretical distribution cannot be null.");
             }
 
             if (estimatedParametersCount < 0) {
-                log.error("Estimated parameters count cannot be negative: {}", estimatedParametersCount);
+                log.error("{} invalidArgument reason=negativeEstimatedParametersCount estimatedParametersCount={}", LOG_TAG, estimatedParametersCount);
                 throw new IllegalArgumentException("Estimated parameters count must be non-negative.");
             }
 
@@ -43,7 +43,7 @@ public class PearsonChiSquareGoodnessOfFitTest {
             int degreesOfFreedom = k - 1 - estimatedParametersCount;
 
             if (degreesOfFreedom <= 0) {
-                log.error("Invalid degrees of freedom (K - 1 - m <= 0). K = {}, m = {}", k, estimatedParametersCount);
+                log.error("{} invalidArgument reason=nonPositiveDegreesOfFreedom categories={} estimatedParametersCount={}", LOG_TAG, k, estimatedParametersCount);
                 throw new IllegalStateException("Degrees of freedom must be strictly positive (K - 1 - m > 0).");
             }
 
@@ -51,7 +51,7 @@ public class PearsonChiSquareGoodnessOfFitTest {
             double chiSquareStat = 0.0;
             Map<String, Double> contributions = new LinkedHashMap<>();
 
-            log.debug("Running Pearson Chi-Square test with K = {}, n = {}, estimated parameters m = {}.", k, n, estimatedParametersCount);
+            log.trace("{} goodnessOfFitTestStart categories={} size={} estimatedParametersCount={}", LOG_TAG, k, n, estimatedParametersCount);
 
             for (Map.Entry<String, Integer> entry : observedData.getCountsByCategory().entrySet()) {
                 String category = entry.getKey();
@@ -61,11 +61,11 @@ public class PearsonChiSquareGoodnessOfFitTest {
                 double expectedCount = n * p0;
 
                 if (expectedCount < 5.0) {
-                    log.warn("Expected frequency for category '{}' is low (E = {} < 5). Asymptotic approximation may be unreliable.", category, expectedCount);
+                    log.warn("{} lowExpectedFrequency category={} expected={} threshold=5", LOG_TAG, category, expectedCount);
                 }
 
                 if (expectedCount == 0.0) {
-                    log.error("Expected count is zero for category '{}'.", category);
+                    log.error("{} invalidArgument reason=zeroExpectedCount category={}", LOG_TAG, category);
                     throw new ArithmeticException("Expected count cannot be zero for category: " + category);
                 }
 
@@ -80,7 +80,7 @@ public class PearsonChiSquareGoodnessOfFitTest {
 
             double pValue = 1.0 - chiSqDist.cdf(chiSquareStat);
 
-            log.info("Pearson Chi-Square test completed: T = {}, df = {}, p-value = {}", chiSquareStat, degreesOfFreedom, pValue);
+            log.info("{} goodnessOfFitTestCompleted statistic={} degreesOfFreedom={} pValue={}", LOG_TAG, chiSquareStat, degreesOfFreedom, pValue);
 
             return new GoodnessOfFitResult(n, chiSquareStat, degreesOfFreedom, pValue, contributions);
 

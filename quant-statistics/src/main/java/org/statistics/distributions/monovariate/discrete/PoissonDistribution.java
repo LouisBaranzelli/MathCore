@@ -1,19 +1,21 @@
 package org.statistics.distributions.monovariate.discrete;
 
 
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Modélise la loi de Poisson de paramètre lambda > 0.
  */
 public class PoissonDistribution implements DiscreteDistribution {
 
-    private static final Logger LOGGER = Logger.getLogger(PoissonDistribution.class.getName());
+    private static final Logger log = LoggerFactory.getLogger(PoissonDistribution.class);
+    private static final String LOG_TAG = "[POISSON DISTRIBUTION]";
     private final double lambda;
 
     public PoissonDistribution(double lambda) {
         if (lambda <= 0.0) {
-            LOGGER.severe("Invalid lambda parameter: " + lambda + ". Lambda must be strictly positive.");
+            log.error("{} invalidArgument reason=nonPositiveLambda lambda={}", LOG_TAG, lambda);
             throw new IllegalArgumentException("Le paramètre lambda doit être strictement positif.");
         }
         this.lambda = lambda;

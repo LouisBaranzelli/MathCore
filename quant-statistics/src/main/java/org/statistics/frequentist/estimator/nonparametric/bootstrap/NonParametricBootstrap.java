@@ -22,12 +22,11 @@ public class NonParametricBootstrap {
 
     public NonParametricBootstrap(int resampleCount, RandomGenerator rng) {
         if (resampleCount < 100) {
-            log.error("Attempted initialization with insufficient resample count: {}", resampleCount);
+            log.error("{} invalidArgument reason=resampleCountTooSmall resampleCount={} minimum=100", LOG_TAG, resampleCount);
             throw new IllegalArgumentException("resample size < 100.");
         }
         this.resampleCount = resampleCount;
         this.rng = Objects.requireNonNull(rng);
-        log.debug("NonParametricBootstrap initialized with resampleCount={}", resampleCount);
     }
 
     public BootstrapResult run(
@@ -35,11 +34,11 @@ public class NonParametricBootstrap {
             Vector data) {
         int n = data.size();
         if (n < 5) {
-            log.error("Sample size too small for bootstrap: n={}", n);
+            log.error("{} invalidArgument reason=sampleTooSmall size={} minimum=5", LOG_TAG, n);
             throw new IllegalArgumentException("Sample size < 5 for the bootstrap.");
         }
 
-        log.info("Starting Non-Parametric Bootstrap: data size={}, resample count={}", n, resampleCount);
+        log.trace("{} bootstrapStart size={} resampleCount={}", LOG_TAG, n, resampleCount);
 
         return PerformanceMonitor.measure(log, LOG_TAG, "bootstrap", () -> {
             PointEstimate<Double> originalEstimate = estimator.estimate(data);
@@ -53,7 +52,7 @@ public class NonParametricBootstrap {
                 estimates[b] = estimator.estimate(new ArrayVector(buffer)).value();
             }
 
-            log.debug("Non-Parametric Bootstrap completed successfully.");
+            log.info("{} bootstrapCompleted size={} resampleCount={}", LOG_TAG, n, resampleCount);
             return new BootstrapResult(originalEstimate, new Sample(estimates));
         });
     }

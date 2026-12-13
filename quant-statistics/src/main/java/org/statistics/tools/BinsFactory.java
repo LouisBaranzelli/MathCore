@@ -7,12 +7,14 @@ import org.slf4j.LoggerFactory;
 import org.statistics.distributions.monovariate.continuous.ContinuousDistribution;
 
 public class BinsFactory {
-    private static final Logger logger = LoggerFactory.getLogger(BinsFactory.class);
+    private static final Logger log = LoggerFactory.getLogger(BinsFactory.class);
+    private static final String LOG_TAG = "[BINS FACTORY]";
 
     public static Vector createEqualProbabilityBins(ContinuousDistribution distribution, int k) {
-        logger.trace("Entering createEqualProbabilityBins with distribution={}, k={}", distribution, k);
+        log.trace("{} createEqualProbabilityBinsStart distribution={} k={}", LOG_TAG, distribution, k);
 
         if (k < 2) {
+            log.error("{} invalidArgument reason=binCountTooSmall k={}", LOG_TAG, k);
             throw new IllegalArgumentException("Number of bins must be at least 2");
         }
 
@@ -26,7 +28,7 @@ public class BinsFactory {
         }
 
         Vector result = new ArrayVector(bounds);
-        logger.debug("Exiting createEqualProbabilityBins with generated bounds size={}", result.size());
+        log.debug("{} createEqualProbabilityBinsCompleted size={}", LOG_TAG, result.size());
         return result;
     }
 }

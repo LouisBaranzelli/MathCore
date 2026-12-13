@@ -14,11 +14,12 @@ import org.statistics.frequentist.estimator.nonparametric.bootstrap.VectorPointE
 public class DeltaMethod implements UncertaintyEstimator {
 
     private final double stepSize; // Pas pour le calcul du gradient par différences finies
-    private static Logger logger = LoggerFactory.getLogger(MultivariateFunction.class);
+    private static final Logger log = LoggerFactory.getLogger(DeltaMethod.class);
+    private static final String LOG_TAG = "[DELTA METHOD]";
 
     public DeltaMethod(double stepSize) {
         if (stepSize <= 0) {
-            logger.warn("Step size must be strictly positive.");
+            log.error("{} invalidArgument reason=nonPositiveStepSize stepSize={}", LOG_TAG, stepSize);
             throw new IllegalArgumentException("Step size must be strictly positive.");
         }
         this.stepSize = stepSize;
@@ -48,7 +49,7 @@ public class DeltaMethod implements UncertaintyEstimator {
         double variance = varianceMatrix.get(0, 0);
 
         if (variance < 0) {
-            logger.warn("Calculated variance is negative due to numerical instability.");
+            log.error("{} computeFailed reason=negativeVariance variance={}", LOG_TAG, variance);
             throw new ArithmeticException("Calculated variance is negative due to numerical instability.");
         }
         return Math.sqrt(variance);

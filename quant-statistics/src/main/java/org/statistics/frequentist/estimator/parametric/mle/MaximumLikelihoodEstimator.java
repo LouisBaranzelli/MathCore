@@ -30,28 +30,28 @@ public class MaximumLikelihoodEstimator {
 
     public MaximumLikelihoodEstimator(MultivariateOptimizer optimizer) {
         this.optimizer = optimizer;
-        log.debug("MaximumLikelihoodEstimator initialized with optimizer: {}", optimizer.getClass().getSimpleName());
     }
 
     public MleResult estimate(ParametricModel<?> parametricModel, Sample datas, Vector initialGuess) throws ConvergenceException {
 
         if (!parametricModel.isValidParameterSet(initialGuess)){
-            log.error("Wrong dimension or invalid initial guess for parametric model: {}", initialGuess);
+            log.error("{} invalidArgument reason=invalidInitialGuess initialGuess={}", LOG_TAG, initialGuess);
             throw new ConvergenceException("Wrong dimension initial guess: " + initialGuess.toString());
         }
 
-        log.info("Starting Maximum Likelihood Estimation for model: {}, sample size={}", parametricModel.getClass().getSimpleName(), datas.size());
+        log.trace("{} estimateStart model={} size={} optimizer={}", LOG_TAG, parametricModel.getClass().getSimpleName(), datas.size(),
+                optimizer.getClass().getSimpleName());
 
         return PerformanceMonitor.measure(log, LOG_TAG, "estimate", () -> {
             MultivariateFunction nllFunction = new NegativeLogLikelihoodFunction(datas, parametricModel);
             OptimizationResult result = optimizer.optimize(nllFunction, initialGuess);
 
             if (!result.converged()){
-                log.error("Optimization failed to converge: {}", result.terminationReason());
+                log.error("{} estimateFailed reason=notConverged terminationReason={}", LOG_TAG, result.terminationReason());
                 throw new ConvergenceException("Fail to converge: " + result.terminationReason());
             }
 
-            log.debug("Optimization converged successfully. Minimum cost (negative log-likelihood): {}", result.minCost());
+            log.debug("{} optimizationConverged negativeLogLikelihood={}", LOG_TAG, result.minCost());
 
             Vector thetaHat = result.point();
             int sampleSize = datas.size();
@@ -62,7 +62,7 @@ public class MaximumLikelihoodEstimator {
             SymmetricMatrix hessian = finiteDifferenceHessianCalculator.computeHessian(nllFunction, thetaHat);
             Matrix covarianceMatrix = hessian.invert();
 
-            log.debug("Hessian computed and inverted successfully for covariance matrix calculation.");
+            log.info("{} estimateCompleted model={} thetaHat={}", LOG_TAG, parametricModel.getClass().getSimpleName(), thetaHat);
 
             VectorPointEstimate vectorPointEstimate = new VectorPointEstimate(thetaHat, covarianceMatrix, sampleSize);
             return new MleResult(vectorPointEstimate, -result.minCost());

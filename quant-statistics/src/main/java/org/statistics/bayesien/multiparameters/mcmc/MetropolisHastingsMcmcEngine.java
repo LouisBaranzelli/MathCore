@@ -18,6 +18,7 @@ import java.util.Random;
 public class MetropolisHastingsMcmcEngine {
 
     private static final Logger log = LoggerFactory.getLogger(MetropolisHastingsMcmcEngine.class);
+    private static final String LOG_TAG = "[METROPOLIS HASTINGS MCMC]";
 
     private final ParametricModel<?> model;
     private final ProposalDistribution proposal;
@@ -35,6 +36,7 @@ public class MetropolisHastingsMcmcEngine {
         this.proposal = Objects.requireNonNull(proposal, "Proposal distribution cannot be null");
 
         if (numIterations <= 0 || burnIn < 0 || burnIn >= numIterations) {
+            log.error("{} invalidArgument reason=invalidIterationsOrBurnIn numIterations={} burnIn={}", LOG_TAG, numIterations, burnIn);
             throw new IllegalArgumentException("Invalid iterations or burn-in configuration.");
         }
 
@@ -44,12 +46,11 @@ public class MetropolisHastingsMcmcEngine {
     }
 
     public ParameterSampleMatrix sample(MultivariateBayesianPrior prior, Vector data, Vector initialTheta) {
-        log.trace("sample called with data size: {}, initialTheta dimension: {}, iterations: {}, burnIn: {}",
-                data.size(), initialTheta.size(), numIterations, burnIn);
-
         Objects.requireNonNull(prior, "Prior cannot be null");
         Objects.requireNonNull(data, "Data vector cannot be null");
         Objects.requireNonNull(initialTheta, "Initial theta cannot be null");
+        log.trace("{} sampleStart size={} dimension={} numIterations={} burnIn={}",
+                LOG_TAG, data.size(), initialTheta.size(), numIterations, burnIn);
 
         int dim = initialTheta.size();
         double[][] acceptedSamples = new double[numIterations - burnIn][dim];
@@ -86,8 +87,7 @@ public class MetropolisHastingsMcmcEngine {
         }
 
         double acceptanceRate = (double) acceptedCount / (numIterations - burnIn);
-        log.debug("MCMC sampling completed. Acceptance rate: {:.2f}% over {} effective samples.",
-                acceptanceRate * 100.0, storedIndex);
+        log.info("{} sampleCompleted samples={} acceptanceRate={}", LOG_TAG, storedIndex, acceptanceRate);
 
         return new ParameterSampleMatrix(acceptedSamples);
     }

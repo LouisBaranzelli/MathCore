@@ -13,6 +13,7 @@ import org.statistics.frequentist.estimator.parametric.model.ParametricModel;
 public class NormalModel implements ParametricModel<NormalDistribution> {
 
     private static final Logger log = LoggerFactory.getLogger(NormalModel.class);
+    private static final String LOG_TAG = "[NORMAL MODEL]";
 
     // Constante : 0.5 * ln(2 * PI)
     private static final double HALF_LN_2PI = 0.5 * Math.log(2.0 * Math.PI);
@@ -20,7 +21,7 @@ public class NormalModel implements ParametricModel<NormalDistribution> {
     @Override
     public boolean isValidParameterSet(Vector params) {
         if (params == null || params.size() != 2) {
-            log.debug("Invalid parameter vector size: expected 2 (mu, sigma), got {}", params == null ? "null" : params.size());
+            log.debug("{} invalidParameters reason=wrongSize expected=2 actual={}", LOG_TAG, params == null ? null : params.size());
             return false;
         }
         double mu = params.getValue(0);
@@ -30,7 +31,7 @@ public class NormalModel implements ParametricModel<NormalDistribution> {
                 && sigma > 0.0 && !Double.isNaN(sigma) && !Double.isInfinite(sigma);
 
         if (!valid) {
-            log.warn("Invalid parameter values detected: mu={}, sigma={}", mu, sigma);
+            log.debug("{} invalidParameters reason=outOfDomain mu={} sigma={}", LOG_TAG, mu, sigma);
         }
         return valid;
     }
@@ -51,6 +52,7 @@ public class NormalModel implements ParametricModel<NormalDistribution> {
     @Override
     public double mean(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=mean theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for mean calculation.");
         }
         return theta.getValue(0);
@@ -59,6 +61,7 @@ public class NormalModel implements ParametricModel<NormalDistribution> {
     @Override
     public double variance(Vector theta) {
         if (!isValidParameterSet(theta)) {
+            log.error("{} invalidArgument reason=invalidParameters operation=variance theta={}", LOG_TAG, theta);
             throw new IllegalArgumentException("Invalid parameters for variance calculation.");
         }
         double sigma = theta.getValue(1);
@@ -68,10 +71,9 @@ public class NormalModel implements ParametricModel<NormalDistribution> {
     @Override
     public NormalDistribution createDistribution(Vector params) {
         if (!isValidParameterSet(params)) {
-            log.error("Attempted to create NormalDistribution with invalid parameters: {}", params);
+            log.error("{} invalidArgument reason=invalidParameters operation=createDistribution params={}", LOG_TAG, params);
             throw new IllegalArgumentException("Invalid parameter vector for NormalDistribution: " + params);
         }
-        log.debug("Creating NormalDistribution with mu={}, sigma={}", params.getValue(0), params.getValue(1));
         return new NormalDistribution(params.getValue(0), params.getValue(1));
     }
 }
