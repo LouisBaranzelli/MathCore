@@ -41,3 +41,4 @@ Règle d'architecture : la théorie (`quant-math`, `quant-statistics`) ne dépen
 @docs/claude/context.md
 @docs/claude/logging.md
 @docs/claude/testing.md
+    

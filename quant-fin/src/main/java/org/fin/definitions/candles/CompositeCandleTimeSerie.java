@@ -65,7 +65,7 @@ public class CompositeCandleTimeSerie implements CandleTimeSerie {
 
     @Override
     public Candle getCandle(int index) {
-        return new Candle(
+        return  Candle.ofPrice(
                 instrument,
                 getTimestamp(index),
                 openTimeSerie.getValue(index),

@@ -33,7 +33,7 @@ public class CandleMapper implements CsvMapper<Candle> {
         double close = Double.parseDouble(parts[5]);
         double volume = Double.parseDouble(parts[6]);
 
-        return new Candle(instrument, timestamp, open, hight, low, close, volume);
+        return Candle.ofPrice(instrument, timestamp, open, hight, low, close, volume);
 
     }
 }

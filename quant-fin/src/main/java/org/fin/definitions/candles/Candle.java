@@ -5,32 +5,54 @@ import org.fin.definitions.assets.Stock;
 
 import java.util.Random;
 
-/**
- * Représente un chandelier japonais (Candlestick / OHLCV).
- *
- * @param instrument  L'instrument financier concerné (Stock, Index, Commodity, etc.)
- * @param timestamp   Horodatage du début du chandelier
- * @param open        Prix d'ouverture
- * @param high        Prix le plus haut
- * @param low         Prix le plus bas
- * @param close       Prix de fermeture
- * @param volume      Volume échangé durant la période
- */
 
-public record Candle (
-        Instrument instrument,
-        long timestamp,
-        double open,
-        double high,
-        double low,
-        double close,
-        double volume
-) implements Comparable<Candle> {
+public class Candle implements Comparable<Candle> {
 
-    /**
-     * Compact constructor pour valider la cohérence des prix OHLC.
-     */
-    public Candle {
+    private final Instrument instrument;
+    private final long timestamp;
+    private final double open;
+    private final double high;
+    private final double low;
+    private final double close;
+    private final double volume;
+
+    private Candle(Instrument instrument,
+                   long timestamp,
+                   double open,
+                   double high,
+                   double low,
+                   double close,
+                   double volume) {
+
+        this.instrument = instrument;
+        this.timestamp = timestamp;
+        this.open = open;
+        this.high = high;
+        this.low = low;
+        this.close = close;
+        this.volume = volume;
+    }
+
+
+    public static Candle ofAny(Instrument instrument,
+                                 long timestamp,
+                                 double open,
+                                 double high,
+                                 double low,
+                                 double close,
+                                 double volume) {
+        return new Candle(instrument, timestamp, open, high, low, close, volume);
+    }
+
+
+    public static Candle ofPrice(Instrument instrument,
+                                 long timestamp,
+                                 double open,
+                                 double high,
+                                 double low,
+                                 double close,
+                                 double volume) {
+
         if (high < open || high < close || high < low) {
             throw new IllegalArgumentException("Le prix 'high' (" + high + ") doit être supérieur ou égal aux autres prix.");
         }
@@ -40,6 +62,8 @@ public record Candle (
         if (open < 0 || close < 0 || high < 0 || low < 0 || volume < 0) {
             throw new IllegalArgumentException("Les prix et le volume doivent être positifs.");
         }
+
+        return new Candle(instrument, timestamp, open, high, low, close, volume);
     }
 
 
@@ -79,6 +103,34 @@ public record Candle (
         double open = (high - low) * 0.3 + low;
         double close = (high - low) * 0.5 + low;
 
-        return new Candle(instrument, timestamp, open,  high,  low, close,  random.nextDouble());
+        return  Candle.ofPrice(instrument, timestamp, open,  high,  low, close,  random.nextDouble());
+    }
+
+    public Instrument instrument() {
+        return instrument;
+    }
+
+    public long timestamp() {
+        return timestamp;
+    }
+
+    public double open() {
+        return open;
+    }
+
+    public double high() {
+        return high;
+    }
+
+    public double low() {
+        return low;
+    }
+
+    public double close() {
+        return close;
+    }
+
+    public double volume() {
+        return volume;
     }
 }
