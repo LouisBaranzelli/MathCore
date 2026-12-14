@@ -1,10 +1,23 @@
 package org.fin.definitions.strategies;
 
-import org.fin.definitions.portfolio.PortfolioState;
 import org.fin.definitions.history.DataContext;
 
-public interface PurchaseStrategy {
+import java.util.List;
+import java.util.Optional;
 
-    TargetAllocations test(DataContext dataContext, PortfolioState portfolioState);
+public interface PurchaseStrategy<C extends Calibration> {
+
+    List<Opportunity<C>> chase(DataContext history);
+
+    boolean isStillValid(C calibration, DataContext history);
+
+    /** Force de l'opportunité à cet instant, de 0 à 1 (ex. dérivée du |z-score|). */
+    double strength(C calibration, DataContext history);
+
+    double sellPressure(OpenPosition<C> position, DataContext history);
+
+    PurchaseSignal getSignal(C calibration, double force);
+
+
 
 }
