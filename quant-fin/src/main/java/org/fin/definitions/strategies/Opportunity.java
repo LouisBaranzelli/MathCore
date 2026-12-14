@@ -2,18 +2,15 @@ package org.fin.definitions.strategies;
 
 import org.fin.definitions.assets.Instrument;
 
-import java.time.ZonedDateTime;
-
+/** Opportunité détectée par une stratégie à un instant donné. */
 public interface Opportunity<C extends Calibration> {
 
     C getCalibration();
 
-    /** Fiabilité de la relation, de 0 à 1 (plus haut = plus fiable).
-     * Score de classement, pas une probabilité. */
+    Side getSide();
 
-    double getReliability();
-
-    ZonedDateTime at();
+    /** Instant de détection, en millisecondes epoch (même horloge que {@code DataContext}). */
+    long at();
 
     Instrument getInstrument();
 }
