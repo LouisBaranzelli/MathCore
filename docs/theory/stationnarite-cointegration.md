@@ -73,7 +73,7 @@ La formule du spread se calcule pour **n'importe quelle** paire. La cointégrati
 
 1. OLS de y sur x, qui donne α et β (β = Cov(x, y) / Var(x), α = ȳ − β·x̄).
 2. Spread = résidus `y − α − β·x`, de moyenne nulle par construction (`HedgeSpread`).
-3. ADF sur les résidus avec `MacKinnonDistribution(CONSTANT, 2)`. Comme β est estimé pour rendre le résidu le plus stationnaire possible, le seuil est plus sévère : −3,34 au lieu de −2,86.
+3. ADF sur les résidus **sans constante** (ils sont déjà centrés), mais avec la loi `MacKinnonDistribution(CONSTANT, 2)` : la constante est celle de la régression de cointégration, et β est estimé pour rendre le résidu le plus stationnaire possible, d'où un seuil plus sévère (−3,34 au lieu de −2,86). Les termes de la régression ADF et ceux de la loi sont donc différents : `AugmentedDickeyFullerTest` accepte une `MacKinnonDistribution` séparée pour ce cas.
 4. Demi-vie via γ̂, à comparer à l'horizon de détention.
 
 Points d'attention :
@@ -90,6 +90,10 @@ Points d'attention :
 | Loi de τ sous H0 | `MacKinnonDistribution(terms, seriesCount)` |
 | Test ADF à p fixé | `AugmentedDickeyFullerTest.test(series, terms, lags, seriesCount)` |
 | Résultat (τ, p-value, γ̂, demi-vie) | `AdfResult` |
+| Cointégration d'une paire | `EngleGrangerTest.test(y, x, lags)` |
+| α, β, σ, spread, ADF des résidus | `EngleGrangerResult` |
 | Formule du spread | `HedgeSpread` (`quant-fin`) |
 
-À venir : choix automatique de p (règle de Schwert `p_max = ⌊12·(T/100)^¼⌋`, puis AIC/BIC sur un échantillon commun), `EngleGrangerTest`, puis `PairTradingCalibrator` (qui renvoie un `Optional` vide quand la paire n'est pas cointégrée, sans exception).
+Le package s'appelle `unitroot` (« racine unitaire ») : φ = 1 annule le polynôme caractéristique 1 − φ·z en z = 1. Tous ces tests ont pour H0 « il y a une racine unitaire ».
+
+À venir : choix automatique de p (règle de Schwert `p_max = ⌊12·(T/100)^¼⌋`, puis AIC/BIC sur un échantillon commun), puis `PairTradingCalibrator` (qui renvoie un `Optional` vide quand la paire n'est pas cointégrée, sans exception).

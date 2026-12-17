@@ -45,10 +45,30 @@ public final class AugmentedDickeyFullerTest {
      * @param seriesCount nombre de séries I(1) sous-jacentes, de 1 à {@value MacKinnonDistribution#MAX_SERIES_COUNT}
      */
     public AdfResult test(Vector series, DeterministicTerms terms, int lags, int seriesCount) {
-        log.trace("{} testStart size={} terms={} lags={} seriesCount={}", LOG_TAG,
-                series == null ? null : series.size(), terms, lags, seriesCount);
+        return test(series, terms, lags, new MacKinnonDistribution(terms, seriesCount));
+    }
+
+    /**
+     * Lance l'ADF en séparant les termes de la régression de la loi de τ.
+     * Sert quand les deux diffèrent : en Engle-Granger, les résidus sont déjà centrés
+     * (régression sans constante) mais la loi est celle de la régression de cointégration
+     * (constante, N séries).
+     *
+     * @param series       série testée, T valeurs finies
+     * @param terms        termes déterministes ajoutés à la régression ADF
+     * @param lags         nombre de retards Δs(t−i), ≥ 0
+     * @param distribution loi de τ sous H0, qui fournit la p-value
+     */
+    public AdfResult test(Vector series, DeterministicTerms terms, int lags, MacKinnonDistribution distribution) {
+        log.trace("{} testStart size={} terms={} lags={} distributionTerms={} seriesCount={}", LOG_TAG,
+                series == null ? null : series.size(), terms, lags,
+                distribution == null ? null : distribution.getTerms(),
+                distribution == null ? null : distribution.getSeriesCount());
+        if (distribution == null) {
+            log.error("{} invalidArgument reason=nullDistribution", LOG_TAG);
+            throw new NullPointerException("distribution must not be null");
+        }
         validate(series, terms, lags);
-        MacKinnonDistribution distribution = new MacKinnonDistribution(terms, seriesCount);
 
         int deterministicCount = deterministicColumnCount(terms);
         int columnCount = deterministicCount + 1 + lags;
