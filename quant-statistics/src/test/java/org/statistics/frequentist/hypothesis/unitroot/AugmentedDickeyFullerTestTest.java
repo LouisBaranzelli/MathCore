@@ -116,6 +116,19 @@ class AugmentedDickeyFullerTestTest {
         }
     }
 
+    /** Régression sans constante, loi « constante, N = 2 » : même τ, p-value de la loi fournie. */
+    @Test
+    @DisplayName("Sépare les termes de la régression de la loi de tau")
+    void shouldUseProvidedDistribution() {
+        MacKinnonDistribution pair = new MacKinnonDistribution(DeterministicTerms.CONSTANT, 2);
+
+        AdfResult separated = adf.test(referenceSeries, DeterministicTerms.NONE, 0, pair);
+        AdfResult plain = adf.test(referenceSeries, DeterministicTerms.NONE, 0, 1);
+
+        assertEquals(plain.tau(), separated.tau(), EPSILON);
+        assertEquals(pair.cdf(plain.tau()), separated.pValue(), EPSILON);
+    }
+
     @Nested
     @DisplayName("Comportement sur séries simulées")
     class SimulationTest {
@@ -166,6 +179,13 @@ class AugmentedDickeyFullerTestTest {
         @DisplayName("Rejette un nombre de retards négatif")
         void shouldRejectNegativeLags() {
             assertThrows(IllegalArgumentException.class, () -> adf.test(referenceSeries, DeterministicTerms.CONSTANT, -1, 1));
+        }
+
+        @Test
+        @DisplayName("Rejette une distribution nulle")
+        void shouldRejectNullDistribution() {
+            assertThrows(NullPointerException.class,
+                    () -> adf.test(referenceSeries, DeterministicTerms.NONE, 0, (MacKinnonDistribution) null));
         }
 
         @Test
