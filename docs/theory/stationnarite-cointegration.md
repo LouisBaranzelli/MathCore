@@ -82,7 +82,22 @@ Points d'attention :
 - Pour un spread **déjà calibré** (α et β figés), β n'est plus estimé sur les données testées : on prend N = 1.
 - Le spread est en **prix bruts** : sa variation est exactement le P&L de la position « long 1 y / short β x ».
 
-## 5. Correspondance avec le code
+## 5. Choisir le nombre de retards : AIC et BIC
+
+Ajouter une colonne ne fait jamais monter la SSR (somme des carrés des résidus). Choisir le plus petit SSR reviendrait donc à prendre toujours le maximum de retards. On pénalise la complexité (Wasserman, ch. 13) :
+
+    critère = −2·ln L + pénalité·k
+
+- ln L : log-vraisemblance maximale. Pour une régression gaussienne, −2·ln L = n·ln(SSR/n) + constante.
+- k : nombre de paramètres estimés ; n : nombre de lignes.
+- **AIC** : pénalité 2 par paramètre. Vise la meilleure prédiction et prend un peu plus de retards.
+- **BIC** : pénalité ln(n) par paramètre. Plus parcimonieux, il retrouve le vrai p quand n grandit.
+
+On garde le modèle de critère minimal. Seules les différences comptent, et uniquement à n égal : toutes les régressions ADF candidates démarrent à t = p_max + 1, avec `p_max = ⌊12·(T/100)^¼⌋` (règle de Schwert).
+
+Exemple simulé (vrai p = 1, T = 250) : le BIC choisit p = 1 et l'AIC p = 4. Avec p = 0, τ = −2,91 rejetterait à tort une marche aléatoire.
+
+## 6. Correspondance avec le code
 
 | Concept | Classe |
 |---|---|
@@ -92,6 +107,8 @@ Points d'attention :
 | Résultat (τ, p-value, γ̂, demi-vie) | `AdfResult` |
 | Cointégration d'une paire | `EngleGrangerTest.test(y, x, lags)` |
 | α, β, σ, spread, ADF des résidus | `EngleGrangerResult` |
+| AIC, BIC, log-vraisemblance gaussienne | `InformationCriterion` (`org.statistics.frequentist.modelselection`) |
+| SSR et ln L d'une régression | `MultipleLinearRegressionResult.sumOfSquaredResiduals()`, `logLikelihood()` |
 | Formule du spread | `HedgeSpread` (`quant-fin`) |
 
 Le package s'appelle `unitroot` (« racine unitaire ») : φ = 1 annule le polynôme caractéristique 1 − φ·z en z = 1. Tous ces tests ont pour H0 « il y a une racine unitaire ».

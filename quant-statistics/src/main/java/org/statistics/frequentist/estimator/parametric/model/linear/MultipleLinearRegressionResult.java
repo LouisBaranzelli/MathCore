@@ -3,6 +3,7 @@ package org.statistics.frequentist.estimator.parametric.model.linear;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.statistics.frequentist.modelselection.InformationCriterion;
 import org.statistics.multivariate.CovarianceMatrix;
 
 /**
@@ -61,5 +62,23 @@ public record MultipleLinearRegressionResult(
             throw new IllegalStateException("Negative diagonal variance at index " + index + ": " + variance);
         }
         return Math.sqrt(variance);
+    }
+
+    /** Somme des carrés des résidus, SSR = Σ ε̂². */
+    public double sumOfSquaredResiduals() {
+        double ssr = 0.0;
+        for (int i = 0; i < residuals.size(); i++) {
+            double residual = residuals.getValue(i);
+            ssr += residual * residual;
+        }
+        return ssr;
+    }
+
+    /**
+     * Log-vraisemblance maximale sous l'hypothèse d'un bruit gaussien :
+     * ln L = −n/2 · (ln(2π) + ln(SSR/n) + 1), avec σ² estimé par SSR/n (MLE, pas SSR/(n − k)).
+     */
+    public double logLikelihood() {
+        return InformationCriterion.gaussianLogLikelihood(sumOfSquaredResiduals(), sampleSize);
     }
 }
