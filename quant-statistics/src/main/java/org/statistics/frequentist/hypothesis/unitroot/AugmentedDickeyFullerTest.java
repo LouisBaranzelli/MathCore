@@ -1,6 +1,7 @@
 package org.statistics.frequentist.hypothesis.unitroot;
 
-import org.math.matrix.DenseMatrix;
+import org.math.matrix.Matrix;
+import org.math.matrix.MatrixFactory;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
@@ -8,6 +9,10 @@ import org.slf4j.LoggerFactory;
 import org.statistics.frequentist.estimator.parametric.model.linear.MultipleLinearLeastSquaresEstimator;
 import org.statistics.frequentist.estimator.parametric.model.linear.MultipleLinearRegressionResult;
 import org.statistics.frequentist.hypothesis.HypothesisTestResult;
+import org.statistics.timeseries.LaggedDesign;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Test de Dickey-Fuller augmenté (ADF) : la série a-t-elle une racine unitaire ?
@@ -78,25 +83,23 @@ public final class AugmentedDickeyFullerTest {
             throw new IllegalArgumentException("series too short: " + series.size() + " values for " + columnCount + " regressors");
         }
 
-        double[][] x = new double[rowCount][columnCount];
-        double[] y = new double[rowCount];
-        for (int row = 0; row < rowCount; row++) {
-            int t = row + 1 + lags;
-            y[row] = difference(series, t);
-            int column = 0;
-            if (terms != DeterministicTerms.NONE) {
-                x[row][column++] = 1.0;
-            }
-            if (terms == DeterministicTerms.CONSTANT_AND_TREND) {
-                x[row][column++] = t;
-            }
-            x[row][column++] = series.getValue(t - 1);
-            for (int i = 1; i <= lags; i++) {
-                x[row][column++] = difference(series, t - i);
-            }
+        // Colonnes ancrées sur le dernier instant : n = T − 1 − lags lignes.
+        Vector differences = LaggedDesign.difference(series);
+        List<double[]> columns = new ArrayList<>(columnCount);
+        if (terms != DeterministicTerms.NONE) {
+            columns.add(LaggedDesign.constant(rowCount));
         }
+        if (terms == DeterministicTerms.CONSTANT_AND_TREND) {
+            columns.add(LaggedDesign.trend(rowCount));
+        }
+        columns.add(LaggedDesign.lag(series, 1, rowCount));
+        for (int i = 1; i <= lags; i++) {
+            columns.add(LaggedDesign.lag(differences, i, rowCount));
+        }
+        Matrix x = MatrixFactory.fromColumns(columns.toArray(double[][]::new));
+        Vector y = new ArrayVector(LaggedDesign.lag(differences, 0, rowCount));
 
-        MultipleLinearRegressionResult regression = estimator.fit(new DenseMatrix(x), new ArrayVector(y));
+        MultipleLinearRegressionResult regression = estimator.fit(x, y);
         double gamma = regression.coefficients().getValue(deterministicCount);
         double tau = gamma / regression.standardError(deterministicCount);
         if (!Double.isFinite(tau)) {
@@ -137,10 +140,5 @@ public final class AugmentedDickeyFullerTest {
             case CONSTANT -> 1;
             case CONSTANT_AND_TREND -> 2;
         };
-    }
-
-    /** Δs(t) = s(t) − s(t−1). */
-    private static double difference(Vector series, int t) {
-        return series.getValue(t) - series.getValue(t - 1);
     }
 }

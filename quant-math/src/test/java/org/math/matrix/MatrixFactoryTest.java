@@ -163,4 +163,40 @@ class MatrixFactoryTest {
             assertThrows(IllegalArgumentException.class, () -> MatrixFactory.randomGaussian(2, 2, 0.0, -1.5));
         }
     }
+
+    @Nested
+    @DisplayName("Construction par colonnes")
+    class FromColumnsTests {
+
+        @Test
+        @DisplayName("fromColumns() place chaque colonne à son rang")
+        void shouldAssembleColumns() {
+            Matrix m = MatrixFactory.fromColumns(new double[]{1, 2, 3}, new double[]{4, 5, 6});
+
+            assertEquals(3, m.rowCount());
+            assertEquals(2, m.columnCount());
+            assertEquals(2.0, m.get(1, 0), EPSILON);
+            assertEquals(6.0, m.get(2, 1), EPSILON);
+        }
+
+        @Test
+        @DisplayName("fromColumns() rejette des colonnes de tailles différentes")
+        void shouldRejectColumnSizeMismatch() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> MatrixFactory.fromColumns(new double[]{1, 2, 3}, new double[]{4, 5}));
+        }
+
+        @Test
+        @DisplayName("fromColumns() rejette l'absence de colonne")
+        void shouldRejectNoColumn() {
+            assertThrows(IllegalArgumentException.class, MatrixFactory::fromColumns);
+        }
+
+        @Test
+        @DisplayName("fromColumns() rejette des colonnes vides")
+        void shouldRejectEmptyColumns() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> MatrixFactory.fromColumns(new double[0], new double[0]));
+        }
+    }
 }
