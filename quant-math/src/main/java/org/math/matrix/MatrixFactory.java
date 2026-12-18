@@ -39,6 +39,27 @@ public final class MatrixFactory {
 
 
 
+    /** Matrice n × k dont les colonnes sont celles données, dans l'ordre. */
+    public static Matrix fromColumns(double[]... columns) {
+        if (columns == null || columns.length == 0) {
+            throw new IllegalArgumentException("at least one column is required");
+        }
+        int rows = columns[0].length;
+        validatePositiveDimensions(rows, columns.length);
+        double[][] rowValues = new double[rows][columns.length];
+        for (int col = 0; col < columns.length; col++) {
+            if (columns[col].length != rows) {
+                throw new IllegalArgumentException(String.format(
+                        "all columns must have the same size (column %d has %d, expected %d)",
+                        col, columns[col].length, rows));
+            }
+            for (int row = 0; row < rows; row++) {
+                rowValues[row][col] = columns[col][row];
+            }
+        }
+        return new DenseMatrix(rowValues);
+    }
+
     public static Matrix diagonal(double[] diagonalValues) {
         return new DiagonalMatrix(diagonalValues);
     }

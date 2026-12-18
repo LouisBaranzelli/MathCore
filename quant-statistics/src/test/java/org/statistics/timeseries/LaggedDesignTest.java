@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.math.matrix.Matrix;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 
@@ -127,35 +126,6 @@ class LaggedDesignTest {
         @DisplayName("Rejette un nombre de lignes nul ou négatif")
         void shouldRejectNonPositiveRowCount(int rowCount) {
             assertThrows(IllegalArgumentException.class, () -> LaggedDesign.constant(rowCount));
-        }
-    }
-
-    @Nested
-    @DisplayName("Assemblage de la matrice")
-    class DesignTest {
-
-        @Test
-        @DisplayName("Place chaque colonne à son rang")
-        void shouldAssembleColumns() {
-            Matrix x = LaggedDesign.design(LaggedDesign.constant(4), LaggedDesign.lag(series, 1, 4));
-
-            assertEquals(4, x.rowCount());
-            assertEquals(2, x.columnCount());
-            assertEquals(1.0, x.get(2, 0), EPSILON);
-            assertEquals(13.0, x.get(2, 1), EPSILON);
-        }
-
-        @Test
-        @DisplayName("Rejette des colonnes de tailles différentes")
-        void shouldRejectColumnSizeMismatch() {
-            assertThrows(IllegalArgumentException.class,
-                    () -> LaggedDesign.design(LaggedDesign.constant(3), LaggedDesign.constant(4)));
-        }
-
-        @Test
-        @DisplayName("Rejette une matrice sans colonne")
-        void shouldRejectNoColumn() {
-            assertThrows(IllegalArgumentException.class, LaggedDesign::design);
         }
     }
 }

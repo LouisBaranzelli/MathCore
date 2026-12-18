@@ -1,6 +1,7 @@
 package org.statistics.frequentist.hypothesis.unitroot;
 
 import org.math.matrix.Matrix;
+import org.math.matrix.MatrixFactory;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
@@ -95,7 +96,7 @@ public final class AugmentedDickeyFullerTest {
         for (int i = 1; i <= lags; i++) {
             columns.add(LaggedDesign.lag(differences, i, rowCount));
         }
-        Matrix x = LaggedDesign.design(columns.toArray(double[][]::new));
+        Matrix x = MatrixFactory.fromColumns(columns.toArray(double[][]::new));
         Vector y = new ArrayVector(LaggedDesign.lag(differences, 0, rowCount));
 
         MultipleLinearRegressionResult regression = estimator.fit(x, y);

@@ -1,7 +1,5 @@
 package org.statistics.timeseries;
 
-import org.math.matrix.DenseMatrix;
-import org.math.matrix.Matrix;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
@@ -11,7 +9,8 @@ import java.util.Arrays;
 
 /**
  * Briques pour construire la matrice de régression d'un modèle autorégressif :
- * différences, colonnes décalées, constante, tendance.
+ * différences, colonnes décalées, constante, tendance. L'assemblage se fait avec
+ * {@link org.math.matrix.MatrixFactory#fromColumns(double[]...)}.
  * <p>
  * Convention d'alignement : les colonnes sont ancrées sur la <b>fin</b> des vecteurs. La dernière ligne
  * correspond au dernier instant, et {@code lag} recule depuis la dernière valeur du vecteur.
@@ -95,27 +94,6 @@ public final class LaggedDesign {
             column[row] = row + 1.0;
         }
         return column;
-    }
-
-    /** Matrice n × k dont les colonnes sont celles données, dans l'ordre. */
-    public static Matrix design(double[]... columns) {
-        if (columns == null || columns.length == 0) {
-            log.error("{} invalidArgument reason=noColumn", LOG_TAG);
-            throw new IllegalArgumentException("at least one column is required");
-        }
-        int rowCount = columns[0].length;
-        double[][] rows = new double[rowCount][columns.length];
-        for (int col = 0; col < columns.length; col++) {
-            if (columns[col].length != rowCount) {
-                log.error("{} invalidArgument reason=columnSizeMismatch column={} size={} expected={}",
-                        LOG_TAG, col, columns[col].length, rowCount);
-                throw new IllegalArgumentException("all columns must have the same size");
-            }
-            for (int row = 0; row < rowCount; row++) {
-                rows[row][col] = columns[col][row];
-            }
-        }
-        return new DenseMatrix(rows);
     }
 
     private static void requirePositiveRowCount(int rowCount) {
