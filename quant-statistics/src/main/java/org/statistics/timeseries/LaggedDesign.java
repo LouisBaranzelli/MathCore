@@ -13,16 +13,18 @@ import java.util.Arrays;
  * Briques pour construire la matrice de régression d'un modèle autorégressif :
  * différences, colonnes décalées, constante, tendance.
  * <p>
- * Convention d'alignement : une ligne de la matrice correspond à un indice j de la série de référence,
- * pour j = firstIndex … firstIndex + rowCount − 1. Toutes les colonnes d'une même matrice doivent
- * être construites avec les mêmes firstIndex et rowCount.
+ * Convention d'alignement : les colonnes sont ancrées sur la <b>fin</b> des vecteurs. La dernière ligne
+ * correspond au dernier instant, et {@code lag} recule depuis la dernière valeur du vecteur.
+ * Tous les vecteurs d'une même matrice doivent donc se terminer au même instant (vrai pour une série
+ * et ses différences), et toutes les colonnes partager le même {@code rowCount}.
  * <p>
- * Exemple ADF à p retards, en indexant sur d = Δs (d(j) = s(j+1) − s(j)), avec firstIndex = p :
+ * Exemple ADF à p retards sur s, avec d = Δs et n lignes :
  * <pre>
- * y        = lag(d, 0, p, n)        // Δs(t)
- * niveau   = lag(s, 0, p, n)        // s(t−1)
- * retard i = lag(d, i, p, n)        // Δs(t−i)
+ * y        = lag(d, 0, n)        // Δs(t)
+ * niveau   = lag(s, 1, n)        // s(t−1)
+ * retard i = lag(d, i, n)        // Δs(t−i)
  * </pre>
+ * Fixer n explicitement permet d'estimer plusieurs modèles sur les mêmes lignes (comparaison par AIC/BIC).
  */
 public final class LaggedDesign {
 
@@ -50,26 +52,26 @@ public final class LaggedDesign {
     }
 
     /**
-     * Colonne v(j − lag) pour j = firstIndex … firstIndex + rowCount − 1.
+     * Colonne des {@code rowCount} valeurs de v se terminant {@code lag} crans avant sa dernière valeur :
+     * ligne r ↦ v(size − rowCount − lag + r).
      *
-     * @param lag        décalage ≥ 0 (0 : la valeur courante)
-     * @param firstIndex indice de la première ligne, ≥ lag
-     * @param rowCount   nombre de lignes, ≥ 1
+     * @param lag      décalage depuis la fin, ≥ 0 (0 : se termine sur la dernière valeur)
+     * @param rowCount nombre de lignes, ≥ 1 ; rowCount + lag ≤ taille de v
      */
-    public static double[] lag(Vector v, int lag, int firstIndex, int rowCount) {
+    public static double[] lag(Vector v, int lag, int rowCount) {
         if (v == null) {
             log.error("{} invalidArgument reason=nullVector", LOG_TAG);
             throw new NullPointerException("vector must not be null");
         }
-        if (lag < 0 || rowCount < 1 || firstIndex - lag < 0 || firstIndex + rowCount - 1 - lag >= v.size()) {
-            log.error("{} invalidArgument reason=outOfRange size={} lag={} firstIndex={} rowCount={}",
-                    LOG_TAG, v.size(), lag, firstIndex, rowCount);
+        if (lag < 0 || rowCount < 1 || rowCount + lag > v.size()) {
+            log.error("{} invalidArgument reason=outOfRange size={} lag={} rowCount={}", LOG_TAG, v.size(), lag, rowCount);
             throw new IllegalArgumentException("lagged window out of range: size=" + v.size()
-                    + " lag=" + lag + " firstIndex=" + firstIndex + " rowCount=" + rowCount);
+                    + " lag=" + lag + " rowCount=" + rowCount);
         }
+        int first = v.size() - rowCount - lag;
         double[] column = new double[rowCount];
         for (int row = 0; row < rowCount; row++) {
-            column[row] = v.getValue(firstIndex + row - lag);
+            column[row] = v.getValue(first + row);
         }
         return column;
     }
@@ -82,12 +84,15 @@ public final class LaggedDesign {
         return column;
     }
 
-    /** Colonne firstValue, firstValue + 1, …, pour une tendance linéaire. */
-    public static double[] trend(int firstValue, int rowCount) {
+    /**
+     * Colonne 1, 2, …, rowCount pour une tendance linéaire.
+     * Avec une constante dans la régression, l'origine de la tendance n'a pas d'effet sur les autres coefficients.
+     */
+    public static double[] trend(int rowCount) {
         requirePositiveRowCount(rowCount);
         double[] column = new double[rowCount];
         for (int row = 0; row < rowCount; row++) {
-            column[row] = firstValue + row;
+            column[row] = row + 1.0;
         }
         return column;
     }

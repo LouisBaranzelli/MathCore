@@ -60,42 +60,49 @@ class LaggedDesignTest {
     @DisplayName("Colonnes décalées")
     class LagTest {
 
-        /** Exemple ADF lags = 1 : lignes j = 1 … 4 sur d. */
+        /** Exemple ADF lags = 1, n = 4 lignes : s et d se terminent au même instant. */
         @Test
-        @DisplayName("Renvoie y = Δs(t) aligné sur les lignes")
+        @DisplayName("Renvoie y = Δs(t), terminé sur la dernière différence")
         void shouldBuildResponse() {
-            assertArrayEquals(new double[]{-1.0, 2.0, -1.0, 2.0}, LaggedDesign.lag(differences, 0, 1, 4), EPSILON);
+            assertArrayEquals(new double[]{-1.0, 2.0, -1.0, 2.0}, LaggedDesign.lag(differences, 0, 4), EPSILON);
         }
 
         @Test
         @DisplayName("Renvoie le niveau s(t−1) aligné sur les mêmes lignes")
         void shouldBuildLevel() {
-            assertArrayEquals(new double[]{12.0, 11.0, 13.0, 12.0}, LaggedDesign.lag(series, 0, 1, 4), EPSILON);
+            assertArrayEquals(new double[]{12.0, 11.0, 13.0, 12.0}, LaggedDesign.lag(series, 1, 4), EPSILON);
         }
 
         @Test
         @DisplayName("Renvoie le retard Δs(t−1) aligné sur les mêmes lignes")
         void shouldBuildLaggedDifference() {
-            assertArrayEquals(new double[]{2.0, -1.0, 2.0, -1.0}, LaggedDesign.lag(differences, 1, 1, 4), EPSILON);
+            assertArrayEquals(new double[]{2.0, -1.0, 2.0, -1.0}, LaggedDesign.lag(differences, 1, 4), EPSILON);
         }
 
-        /** Fenêtre qui sortirait de la série : avant le début ou après la fin. */
-        @ParameterizedTest(name = "lag={0} firstIndex={1} rowCount={2}")
+        /** La fenêtre la plus longue possible : rowCount + lag = taille. */
+        @Test
+        @DisplayName("Accepte une fenêtre qui remonte jusqu'au premier élément")
+        void shouldAcceptFullWindow() {
+            assertArrayEquals(new double[]{2.0, -1.0, 2.0}, LaggedDesign.lag(differences, 2, 3), EPSILON);
+        }
+
+        /** Décalage négatif, fenêtre vide, ou fenêtre qui remonterait avant le début. */
+        @ParameterizedTest(name = "lag={0} rowCount={1}")
         @CsvSource({
-                "2, 1, 3",
-                "0, 1, 5",
-                "-1, 1, 2",
-                "0, 0, 0"
+                "2, 4",
+                "0, 6",
+                "-1, 2",
+                "0, 0"
         })
         @DisplayName("Rejette une fenêtre hors de la série")
-        void shouldRejectOutOfRange(int lag, int firstIndex, int rowCount) {
-            assertThrows(IllegalArgumentException.class, () -> LaggedDesign.lag(differences, lag, firstIndex, rowCount));
+        void shouldRejectOutOfRange(int lag, int rowCount) {
+            assertThrows(IllegalArgumentException.class, () -> LaggedDesign.lag(differences, lag, rowCount));
         }
 
         @Test
         @DisplayName("Rejette un vecteur nul")
         void shouldRejectNull() {
-            assertThrows(NullPointerException.class, () -> LaggedDesign.lag(null, 0, 0, 1));
+            assertThrows(NullPointerException.class, () -> LaggedDesign.lag(null, 0, 1));
         }
     }
 
@@ -110,9 +117,9 @@ class LaggedDesignTest {
         }
 
         @Test
-        @DisplayName("Construit une tendance à partir de la première valeur")
+        @DisplayName("Construit une tendance 1, 2, …, n")
         void shouldBuildTrend() {
-            assertArrayEquals(new double[]{2.0, 3.0, 4.0}, LaggedDesign.trend(2, 3), EPSILON);
+            assertArrayEquals(new double[]{1.0, 2.0, 3.0}, LaggedDesign.trend(3), EPSILON);
         }
 
         @ParameterizedTest(name = "rowCount = {0}")
@@ -130,7 +137,7 @@ class LaggedDesignTest {
         @Test
         @DisplayName("Place chaque colonne à son rang")
         void shouldAssembleColumns() {
-            Matrix x = LaggedDesign.design(LaggedDesign.constant(4), LaggedDesign.lag(series, 0, 1, 4));
+            Matrix x = LaggedDesign.design(LaggedDesign.constant(4), LaggedDesign.lag(series, 1, 4));
 
             assertEquals(4, x.rowCount());
             assertEquals(2, x.columnCount());

@@ -82,21 +82,21 @@ public final class AugmentedDickeyFullerTest {
             throw new IllegalArgumentException("series too short: " + series.size() + " values for " + columnCount + " regressors");
         }
 
-        // Lignes indexées sur d = Δs : la ligne j porte Δs(t) avec t = j + 1, pour j = lags … T − 2.
+        // Colonnes ancrées sur le dernier instant : n = T − 1 − lags lignes.
         Vector differences = LaggedDesign.difference(series);
         List<double[]> columns = new ArrayList<>(columnCount);
         if (terms != DeterministicTerms.NONE) {
             columns.add(LaggedDesign.constant(rowCount));
         }
         if (terms == DeterministicTerms.CONSTANT_AND_TREND) {
-            columns.add(LaggedDesign.trend(lags + 1, rowCount));
+            columns.add(LaggedDesign.trend(rowCount));
         }
-        columns.add(LaggedDesign.lag(series, 0, lags, rowCount));
+        columns.add(LaggedDesign.lag(series, 1, rowCount));
         for (int i = 1; i <= lags; i++) {
-            columns.add(LaggedDesign.lag(differences, i, lags, rowCount));
+            columns.add(LaggedDesign.lag(differences, i, rowCount));
         }
         Matrix x = LaggedDesign.design(columns.toArray(double[][]::new));
-        Vector y = new ArrayVector(LaggedDesign.lag(differences, 0, lags, rowCount));
+        Vector y = new ArrayVector(LaggedDesign.lag(differences, 0, rowCount));
 
         MultipleLinearRegressionResult regression = estimator.fit(x, y);
         double gamma = regression.coefficients().getValue(deterministicCount);
