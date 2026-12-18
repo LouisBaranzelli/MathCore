@@ -62,4 +62,27 @@ public record MultipleLinearRegressionResult(
         }
         return Math.sqrt(variance);
     }
+
+    /** Somme des carrés des résidus, SSR = Σ ε̂². */
+    public double sumOfSquaredResiduals() {
+        double ssr = 0.0;
+        for (int i = 0; i < residuals.size(); i++) {
+            double residual = residuals.getValue(i);
+            ssr += residual * residual;
+        }
+        return ssr;
+    }
+
+    /**
+     * Log-vraisemblance maximale sous l'hypothèse d'un bruit gaussien :
+     * ln L = −n/2 · (ln(2π) + ln(SSR/n) + 1), avec σ² estimé par SSR/n (MLE, pas SSR/(n − k)).
+     */
+    public double logLikelihood() {
+        double ssr = sumOfSquaredResiduals();
+        if (!(ssr > 0)) {
+            log.error("{} invalidState reason=nonPositiveSsr ssr={}", LOG_TAG, ssr);
+            throw new IllegalStateException("log-likelihood undefined for a perfect fit (SSR = 0)");
+        }
+        return -0.5 * sampleSize * (Math.log(2.0 * Math.PI) + Math.log(ssr / sampleSize) + 1.0);
+    }
 }
