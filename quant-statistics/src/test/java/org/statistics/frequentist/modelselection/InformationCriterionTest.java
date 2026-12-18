@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.math.matrix.DenseMatrix;
 import org.math.vector.ArrayVector;
 import org.statistics.frequentist.estimator.parametric.model.linear.MultipleLinearLeastSquaresEstimator;
@@ -105,16 +104,6 @@ class InformationCriterionTest {
         void bicShouldPenalizeMoreThanAic() {
             assertTrue(InformationCriterion.BIC.compute(-10.0, 3, 8) > InformationCriterion.AIC.compute(-10.0, 3, 8));
         }
-
-        /** −2·ln L gaussien = n·ln(SSR/n) + constante : seule la différence de SSR compte entre modèles. */
-        @Test
-        @DisplayName("Entre deux modèles, la différence ne dépend que du rapport des SSR")
-        void differenceShouldDependOnSsrRatioOnly() {
-            double difference = -2.0 * (InformationCriterion.gaussianLogLikelihood(200.0, 240)
-                    - InformationCriterion.gaussianLogLikelihood(264.0, 240));
-
-            assertEquals(240 * Math.log(200.0 / 264.0), difference, EPSILON);
-        }
     }
 
     @Nested
@@ -140,19 +129,6 @@ class InformationCriterionTest {
         @DisplayName("Rejette une taille d'échantillon nulle")
         void computeShouldRejectZeroSampleSize(InformationCriterion criterion) {
             assertThrows(IllegalArgumentException.class, () -> criterion.compute(-10.0, 3, 0));
-        }
-
-        @ParameterizedTest(name = "SSR = {0}")
-        @ValueSource(doubles = {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY})
-        @DisplayName("Rejette une SSR nulle, négative ou non finie")
-        void gaussianLogLikelihoodShouldRejectInvalidSsr(double ssr) {
-            assertThrows(IllegalArgumentException.class, () -> InformationCriterion.gaussianLogLikelihood(ssr, 10));
-        }
-
-        @Test
-        @DisplayName("Rejette une taille d'échantillon nulle pour la log-vraisemblance")
-        void gaussianLogLikelihoodShouldRejectZeroSampleSize() {
-            assertThrows(IllegalArgumentException.class, () -> InformationCriterion.gaussianLogLikelihood(1.0, 0));
         }
     }
 }

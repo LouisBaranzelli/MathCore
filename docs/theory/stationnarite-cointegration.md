@@ -107,7 +107,7 @@ Exemple simulé (vrai p = 1, T = 250) : le BIC choisit p = 1 et l'AIC p = 4. Ave
 | Résultat (τ, p-value, γ̂, demi-vie) | `AdfResult` |
 | Cointégration d'une paire | `EngleGrangerTest.test(y, x, lags)` |
 | α, β, σ, spread, ADF des résidus | `EngleGrangerResult` |
-| AIC, BIC, log-vraisemblance gaussienne | `InformationCriterion` (`org.statistics.frequentist.modelselection`) |
+| AIC, BIC | `InformationCriterion` (`org.statistics.frequentist.modelselection`) |
 | SSR et ln L d'une régression | `MultipleLinearRegressionResult.sumOfSquaredResiduals()`, `logLikelihood()` |
 | Formule du spread | `HedgeSpread` (`quant-fin`) |
 

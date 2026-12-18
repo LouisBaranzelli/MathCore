@@ -37,7 +37,6 @@ public enum InformationCriterion {
 
     private static final Logger log = LoggerFactory.getLogger(InformationCriterion.class);
     private static final String LOG_TAG = "[INFORMATION CRITERION]";
-    private static final double LOG_TWO_PI = Math.log(2.0 * Math.PI);
 
     abstract double penaltyPerParameter(int sampleSize);
 
@@ -62,25 +61,5 @@ public enum InformationCriterion {
             throw new IllegalArgumentException("sampleSize must be strictly positive");
         }
         return -2.0 * logLikelihood + penaltyPerParameter(sampleSize) * parameterCount;
-    }
-
-    /**
-     * Log-vraisemblance maximale d'un modèle linéaire à bruit gaussien :
-     * ln L = −n/2 · (ln(2π) + ln(SSR/n) + 1).
-     * D'où, à une constante près commune à tous les modèles : −2·ln L = n·ln(SSR/n).
-     *
-     * @param sumOfSquaredResiduals SSR, strictement positive
-     * @param sampleSize            nombre d'observations n, ≥ 1
-     */
-    public static double gaussianLogLikelihood(double sumOfSquaredResiduals, int sampleSize) {
-        if (!(sumOfSquaredResiduals > 0) || Double.isInfinite(sumOfSquaredResiduals)) {
-            log.error("{} invalidArgument reason=nonPositiveSsr ssr={}", LOG_TAG, sumOfSquaredResiduals);
-            throw new IllegalArgumentException("sum of squared residuals must be strictly positive and finite");
-        }
-        if (sampleSize < 1) {
-            log.error("{} invalidArgument reason=nonPositiveSampleSize sampleSize={}", LOG_TAG, sampleSize);
-            throw new IllegalArgumentException("sampleSize must be strictly positive");
-        }
-        return -0.5 * sampleSize * (LOG_TWO_PI + Math.log(sumOfSquaredResiduals / sampleSize) + 1.0);
     }
 }

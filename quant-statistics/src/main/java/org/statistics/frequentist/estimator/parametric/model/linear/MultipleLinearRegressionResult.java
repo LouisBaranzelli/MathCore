@@ -3,7 +3,6 @@ package org.statistics.frequentist.estimator.parametric.model.linear;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.statistics.frequentist.modelselection.InformationCriterion;
 import org.statistics.multivariate.CovarianceMatrix;
 
 /**
@@ -79,6 +78,11 @@ public record MultipleLinearRegressionResult(
      * ln L = −n/2 · (ln(2π) + ln(SSR/n) + 1), avec σ² estimé par SSR/n (MLE, pas SSR/(n − k)).
      */
     public double logLikelihood() {
-        return InformationCriterion.gaussianLogLikelihood(sumOfSquaredResiduals(), sampleSize);
+        double ssr = sumOfSquaredResiduals();
+        if (!(ssr > 0)) {
+            log.error("{} invalidState reason=nonPositiveSsr ssr={}", LOG_TAG, ssr);
+            throw new IllegalStateException("log-likelihood undefined for a perfect fit (SSR = 0)");
+        }
+        return -0.5 * sampleSize * (Math.log(2.0 * Math.PI) + Math.log(ssr / sampleSize) + 1.0);
     }
 }
