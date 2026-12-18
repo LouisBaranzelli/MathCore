@@ -93,7 +93,18 @@ Ajouter une colonne ne fait jamais monter la SSR (somme des carrés des résidus
 - **AIC** : pénalité 2 par paramètre. Vise la meilleure prédiction et prend un peu plus de retards.
 - **BIC** : pénalité ln(n) par paramètre. Plus parcimonieux, il retrouve le vrai p quand n grandit.
 
-On garde le modèle de critère minimal. Seules les différences comptent, et uniquement à n égal : toutes les régressions ADF candidates démarrent à t = p_max + 1, avec `p_max = ⌊12·(T/100)^¼⌋` (règle de Schwert).
+On garde le modèle de critère minimal. Seules les différences comptent, et uniquement à n égal. La procédure (identique à statsmodels `adfuller(autolag=...)`) :
+
+1. `p_max = ⌈12·(T/100)^¼⌉` (règle de Schwert, arrondi supérieur), réduit si besoin pour garder au moins un degré de liberté.
+2. Régressions p = 0..p_max sur les **mêmes** n = T − 1 − p_max dernières lignes.
+3. p retenu = critère minimal (le plus petit en cas d'égalité).
+4. Ré-estimation avec ce p sur tout l'échantillon disponible (T − 1 − p lignes) : c'est ce τ qui est testé.
+
+En Engle-Granger, T est la longueur des résidus.
+
+Le critère n'est pas un détail. Sur une série de test (T = 80, vrais retards 2), l'AIC garde 2 retards (p-value 0,26) et le BIC 1 (p-value 0,013) : la conclusion à 5 % s'inverse. D'où un critère toujours explicite dans l'API.
+
+Limite : les p-values de MacKinnon supposent p fixé à l'avance. Choisir p sur les données ajoute un léger biais de pré-test, admis en pratique.
 
 Exemple simulé (vrai p = 1, T = 250) : le BIC choisit p = 1 et l'AIC p = 4. Avec p = 0, τ = −2,91 rejetterait à tort une marche aléatoire.
 
@@ -104,8 +115,9 @@ Exemple simulé (vrai p = 1, T = 250) : le BIC choisit p = 1 et l'AIC p = 4. Ave
 | Termes déterministes | `DeterministicTerms` |
 | Loi de τ sous H0 | `MacKinnonDistribution(terms, seriesCount)` |
 | Test ADF à p fixé | `AugmentedDickeyFullerTest.test(series, terms, lags, seriesCount)` |
+| Test ADF à p choisi | `AugmentedDickeyFullerTest.test(series, terms, criterion, seriesCount)`, borne `maxLag(T, terms)` |
 | Résultat (τ, p-value, γ̂, demi-vie) | `AdfResult` |
-| Cointégration d'une paire | `EngleGrangerTest.test(y, x, lags)` |
+| Cointégration d'une paire | `EngleGrangerTest.test(y, x, lags)` ou `test(y, x, criterion)` |
 | α, β, σ, spread, ADF des résidus | `EngleGrangerResult` |
 | AIC, BIC | `InformationCriterion` (`org.statistics.frequentist.modelselection`) |
 | SSR et ln L d'une régression | `MultipleLinearRegressionResult.sumOfSquaredResiduals()`, `logLikelihood()` |
@@ -113,4 +125,4 @@ Exemple simulé (vrai p = 1, T = 250) : le BIC choisit p = 1 et l'AIC p = 4. Ave
 
 Le package s'appelle `unitroot` (« racine unitaire ») : φ = 1 annule le polynôme caractéristique 1 − φ·z en z = 1. Tous ces tests ont pour H0 « il y a une racine unitaire ».
 
-À venir : choix automatique de p (règle de Schwert `p_max = ⌊12·(T/100)^¼⌋`, puis AIC/BIC sur un échantillon commun), puis `PairTradingCalibrator` (qui renvoie un `Optional` vide quand la paire n'est pas cointégrée, sans exception).
+À venir : `PairTradingCalibrator` (qui renvoie un `Optional` vide quand la paire n'est pas cointégrée, sans exception).

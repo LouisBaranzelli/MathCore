@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.statistics.frequentist.estimator.parametric.model.linear.SimpleLinearLeastSquaresEstimator;
 import org.statistics.frequentist.estimator.parametric.model.linear.SimpleLinearRegressionResult;
+import org.statistics.frequentist.modelselection.InformationCriterion;
 
 /**
  * Test de cointégration d'Engle-Granger entre deux séries.
@@ -18,7 +19,8 @@ import org.statistics.frequentist.estimator.parametric.model.linear.SimpleLinear
  *       données, les seuils sont plus sévères qu'en ADF simple (−3,34 au lieu de −2,86 à 5 %).</li>
  * </ol>
  * Le sens compte : régresser y sur x ne donne ni le même beta ni exactement la même statistique
- * que x sur y. Équivalent à statsmodels {@code coint(y, x, trend="c", autolag=None)}.
+ * que x sur y. Équivalent à statsmodels {@code coint(y, x, trend="c")}, avec {@code autolag=None}
+ * (retards fixés) ou {@code autolag="aic"|"bic"} (retards choisis, voir {@link AugmentedDickeyFullerTest}).
  */
 public final class EngleGrangerTest {
 
@@ -39,6 +41,26 @@ public final class EngleGrangerTest {
     public EngleGrangerResult test(Vector y, Vector x, int lags) {
         log.trace("{} testStart ySize={} xSize={} lags={}", LOG_TAG,
                 y == null ? null : y.size(), x == null ? null : x.size(), lags);
+        SimpleLinearRegressionResult ols = regress(y, x);
+        return complete(ols, adf.test(ols.residuals(), DeterministicTerms.NONE, lags, PAIR_DISTRIBUTION));
+    }
+
+    /**
+     * Variante où le nombre de retards de l'ADF sur les résidus est choisi par critère d'information
+     * (borne de Schwert calculée sur la longueur des résidus). Le choix retenu est dans {@code adf().lags()}.
+     *
+     * @param y         série expliquée (jambe achetée en pairs trading)
+     * @param x         série explicative (jambe de couverture), mêmes instants que y
+     * @param criterion AIC (plus de retards) ou BIC (plus parcimonieux) ; peut changer la conclusion sur une paire limite
+     */
+    public EngleGrangerResult test(Vector y, Vector x, InformationCriterion criterion) {
+        log.trace("{} testStart ySize={} xSize={} criterion={}", LOG_TAG,
+                y == null ? null : y.size(), x == null ? null : x.size(), criterion);
+        SimpleLinearRegressionResult ols = regress(y, x);
+        return complete(ols, adf.test(ols.residuals(), DeterministicTerms.NONE, criterion, PAIR_DISTRIBUTION));
+    }
+
+    private SimpleLinearRegressionResult regress(Vector y, Vector x) {
         if (y == null || x == null) {
             log.error("{} invalidArgument reason=nullSeries", LOG_TAG);
             throw new NullPointerException("series must not be null");
@@ -47,13 +69,13 @@ public final class EngleGrangerTest {
             log.error("{} invalidArgument reason=sizeMismatch ySize={} xSize={}", LOG_TAG, y.size(), x.size());
             throw new IllegalArgumentException("y and x must have the same size");
         }
+        return estimator.fit(x, y);
+    }
 
-        SimpleLinearRegressionResult ols = estimator.fit(x, y);
-        AdfResult residualTest = adf.test(ols.residuals(), DeterministicTerms.NONE, lags, PAIR_DISTRIBUTION);
-
+    private static EngleGrangerResult complete(SimpleLinearRegressionResult ols, AdfResult residualTest) {
         EngleGrangerResult result = new EngleGrangerResult(ols.beta0(), ols.beta1(), ols.sigma(), ols.residuals(), residualTest);
-        log.info("{} testCompleted alpha={} beta={} tau={} pValue={}", LOG_TAG,
-                result.alpha(), result.beta(), residualTest.tau(), residualTest.pValue());
+        log.info("{} testCompleted alpha={} beta={} tau={} pValue={} lags={}", LOG_TAG,
+                result.alpha(), result.beta(), residualTest.tau(), residualTest.pValue(), residualTest.lags());
         return result;
     }
 }
