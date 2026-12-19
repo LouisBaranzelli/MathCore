@@ -1,6 +1,7 @@
 package org.fin.definitions.strategies;
 
 import org.fin.definitions.assets.Instrument;
+import org.series.timeserie.TimeFrame;
 
 /** Opportunité détectée par une stratégie à un instant donné. */
 public interface Opportunity<C extends Calibration> {
@@ -13,4 +14,6 @@ public interface Opportunity<C extends Calibration> {
     long at();
 
     Instrument getInstrument();
+
+    TimeFrame timeFrame();
 }

@@ -47,7 +47,7 @@ public final class EngleGrangerTest {
 
     /**
      * Variante où le nombre de retards de l'ADF sur les résidus est choisi par critère d'information
-     * (borne de Schwert calculée sur la longueur des résidus). Le choix retenu est dans {@code adf().lags()}.
+     * (borne de Schwert calculée sur la longueur des résidus). Le choix retenu est dans {@code adfResult().lags()}.
      *
      * @param y         série expliquée (jambe achetée en pairs trading)
      * @param x         série explicative (jambe de couverture), mêmes instants que y

@@ -3,6 +3,8 @@ package org.fin.definitions.strategies.pairs;
 import org.fin.definitions.assets.Instrument;
 import org.fin.definitions.spread.HedgeSpread;
 import org.fin.definitions.strategies.Calibration;
+import org.fin.definitions.strategies.Side;
+import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +18,6 @@ import org.slf4j.LoggerFactory;
  * @param beta        ratio de couverture OLS, en nombre d'actions
  * @param sigma       écart-type du spread sur la fenêtre d'estimation
  * @param halfLife    demi-vie du retour à la moyenne, en nombre de bougies
- * @param estimatedAt dernière bougie utilisée pour l'estimation, epoch ms
  * @param reliability score de 0 à 1, pas une probabilité
  */
 public record PairTradingCalibration(Instrument dependent,
@@ -25,8 +26,9 @@ public record PairTradingCalibration(Instrument dependent,
                                      double beta,
                                      double sigma,
                                      double halfLife,
-                                     long estimatedAt,
-                                     double reliability) implements Calibration {
+                                     long at,
+                                     double reliability
+                                    ) implements Calibration {
 
     private static final Logger log = LoggerFactory.getLogger(PairTradingCalibration.class);
     private static final String LOG_TAG = "[PAIR TRADING CALIBRATION]";

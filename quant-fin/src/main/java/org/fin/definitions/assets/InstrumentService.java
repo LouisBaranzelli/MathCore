@@ -1,8 +1,6 @@
 package org.fin.definitions.assets;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 public class InstrumentService {
 
@@ -36,5 +34,21 @@ public class InstrumentService {
     public static List<Instrument> findByCountry(Country country) {
         Objects.requireNonNull(country, "Country cannot be null");
         return findInstruments(null, country);
+    }
+
+    public static List<Map.Entry<Instrument, Instrument>> combine(List<Instrument> instruments){
+        assert (instruments != null);
+        List<Instrument> setInstruments = new ArrayList<>(new HashSet<>(instruments));
+        List<Map.Entry<Instrument, Instrument>> results = new ArrayList<>();
+        if (setInstruments.size() <= 1){
+            return Collections.emptyList();
+        } else {
+            for (int i = 0 ; i<setInstruments.size(); i++){
+                for (int j=i+1; j<setInstruments.size(); j++){
+                    results.add(Map.entry(setInstruments.get(i), setInstruments.get(j)));
+                }
+            }
+        }
+        return Collections.unmodifiableList(results);
     }
 }

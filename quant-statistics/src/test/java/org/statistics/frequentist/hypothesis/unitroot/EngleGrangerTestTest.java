@@ -98,9 +98,9 @@ class EngleGrangerTestTest {
         void shouldMatchReferenceStatistic(int lags, double tau, double pValue, int sampleSize) {
             EngleGrangerResult result = engleGranger.test(cointegrated, x, lags);
 
-            assertEquals(tau, result.adf().tau(), EPSILON);
+            assertEquals(tau, result.adfResult().tau(), EPSILON);
             assertEquals(pValue, result.pValue(), P_VALUE_TOLERANCE);
-            assertEquals(sampleSize, result.adf().sampleSize());
+            assertEquals(sampleSize, result.adfResult().sampleSize());
         }
 
         @Test
@@ -133,7 +133,7 @@ class EngleGrangerTestTest {
             EngleGrangerResult result = engleGranger.test(independent, x, lags);
 
             assertEquals(beta, result.beta(), EPSILON);
-            assertEquals(tau, result.adf().tau(), EPSILON);
+            assertEquals(tau, result.adfResult().tau(), EPSILON);
             assertEquals(pValue, result.pValue(), P_VALUE_TOLERANCE);
         }
 
@@ -159,10 +159,10 @@ class EngleGrangerTestTest {
                                                     double pValue, int sampleSize) {
             EngleGrangerResult result = engleGranger.test(cointegrated, x, criterion);
 
-            assertEquals(lags, result.adf().lags());
-            assertEquals(tau, result.adf().tau(), EPSILON);
+            assertEquals(lags, result.adfResult().lags());
+            assertEquals(tau, result.adfResult().tau(), EPSILON);
             assertEquals(pValue, result.pValue(), P_VALUE_TOLERANCE);
-            assertEquals(sampleSize, result.adf().sampleSize());
+            assertEquals(sampleSize, result.adfResult().sampleSize());
         }
 
         @Test
@@ -170,8 +170,8 @@ class EngleGrangerTestTest {
         void shouldMatchReferenceOnIndependentPair() {
             EngleGrangerResult result = engleGranger.test(independent, x, InformationCriterion.AIC);
 
-            assertEquals(1, result.adf().lags());
-            assertEquals(-1.831098706906, result.adf().tau(), EPSILON);
+            assertEquals(1, result.adfResult().lags());
+            assertEquals(-1.831098706906, result.adfResult().tau(), EPSILON);
             assertFalse(result.isCointegrated(0.05));
         }
 
@@ -190,7 +190,7 @@ class EngleGrangerTestTest {
         EngleGrangerResult result = engleGranger.test(independent, x, 0);
         AdfResult plain = new AugmentedDickeyFullerTest().test(result.residuals(), DeterministicTerms.NONE, 0, 1);
 
-        assertEquals(plain.tau(), result.adf().tau(), EPSILON);
+        assertEquals(plain.tau(), result.adfResult().tau(), EPSILON);
         assertTrue(result.pValue() > plain.pValue());
     }
 
