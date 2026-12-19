@@ -8,6 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
+import org.statistics.frequentist.modelselection.InformationCriterion;
 
 import java.util.Random;
 
@@ -19,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Tests de {@link AugmentedDickeyFullerTest}.
  * <p>
  * Références : statsmodels 0.15 {@code adfuller(x, maxlag=p, autolag=None, regression=...)},
- * qui construit la même régression (lignes T − 1 − p, retards fixés).
+ * qui construit la même régression (lignes T − 1 − p, retards fixés), et
+ * {@code adfuller(x, regression="c", autolag="AIC"|"BIC")} pour le choix automatique des retards.
  * <p>
  * Zones non couvertes : série constante (matrice XᵀX singulière, exception dépendant de
  * {@code Matrix.invert}) ; propriétés de taille et de puissance (demanderaient une simulation Monte-Carlo).
@@ -39,13 +41,30 @@ class AugmentedDickeyFullerTestTest {
             1.6822, 0.5474, 0.8054, 0.4853, 0.4309, 2.2625, 1.6762, 2.0408, 3.2130, 2.5655
     };
 
+    /**
+     * 80 valeurs dont les différences suivent Δs(t) = −0,15·s(t−1) + 0,6·Δs(t−1) − 0,3·Δs(t−2) + ε(t),
+     * générées avec numpy (graine 5) et arrondies à 1e-4 : de vrais retards à détecter.
+     */
+    private static final double[] LAGGED_SERIES = {
+            0.0000, -1.3244, -2.1687, -1.5322, 0.4688, 1.5179, 0.7667, -0.8985, -0.7888, 1.5297,
+            2.9312, 1.4036, -1.1023, -0.3821, 1.0619, -0.1791, -1.4138, -2.7334, -3.3741, -3.3445,
+            -3.3462, -2.3008, -1.3910, -1.5395, -1.2610, -0.0303, -1.0140, -2.0780, -3.0903, -3.0882,
+            -3.6093, -3.3606, -2.5888, -2.1164, -2.7949, -3.3207, -4.0259, -5.0425, -4.4598, -4.2456,
+            -2.4847, -0.4032, -1.6198, -2.4592, -3.3307, -3.0691, -2.1467, -3.3382, -4.0625, -3.7860,
+            -1.8730, -1.7086, -1.1895, -1.8479, -2.4528, -3.0908, -1.3797, 0.6135, 3.6358, 4.9477,
+            4.9311, 4.6285, 3.1511, 1.8127, 2.5314, 2.5879, 2.2067, 1.6089, 1.7324, 1.3611,
+            0.7447, 0.6170, 0.7357, -0.1301, 0.2302, -0.6270, -2.3564, -4.0659, -2.9960, -1.7523
+    };
+
     private AugmentedDickeyFullerTest adf;
     private Vector referenceSeries;
+    private Vector laggedSeries;
 
     @BeforeEach
     void setUp() {
         adf = new AugmentedDickeyFullerTest();
         referenceSeries = new ArrayVector(REFERENCE_SERIES);
+        laggedSeries = new ArrayVector(LAGGED_SERIES);
     }
 
     /** Marche aléatoire s(t) = s(t−1) + ε(t), bruit normal reproductible. */
@@ -127,6 +146,83 @@ class AugmentedDickeyFullerTestTest {
 
         assertEquals(plain.tau(), separated.tau(), EPSILON);
         assertEquals(pair.cdf(plain.tau()), separated.pValue(), EPSILON);
+    }
+
+    @Nested
+    @DisplayName("Choix automatique des retards")
+    class AutoLagTest {
+
+        /** AIC garde 2 retards, BIC 1 : la conclusion à 5 % s'inverse, d'où un critère explicite. */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "AIC, 2, -2.063217131516, 0.259559976610, 77",
+                "BIC, 1, -3.343302100939, 0.013050397398, 78"
+        })
+        @DisplayName("Reproduit statsmodels adfuller(autolag) : retards, tau, p-value, taille")
+        void shouldMatchStatsmodels(InformationCriterion criterion, int lags, double tau, double pValue, int sampleSize) {
+            AdfResult result = adf.test(laggedSeries, DeterministicTerms.CONSTANT, criterion, 1);
+
+            assertEquals(lags, result.lags());
+            assertEquals(tau, result.tau(), EPSILON);
+            assertEquals(pValue, result.pValue(), P_VALUE_TOLERANCE);
+            assertEquals(sampleSize, result.sampleSize());
+        }
+
+        /** Le choix se fait sur T − 1 − p_max lignes, mais τ est ré-estimé sur T − 1 − p lignes. */
+        @Test
+        @DisplayName("Ré-estime avec le retard choisi sur tout l'échantillon")
+        void shouldMatchFixedLagTest() {
+            AdfResult auto = adf.test(laggedSeries, DeterministicTerms.CONSTANT, InformationCriterion.AIC, 1);
+            AdfResult fixed = adf.test(laggedSeries, DeterministicTerms.CONSTANT, auto.lags(), 1);
+
+            assertEquals(fixed.tau(), auto.tau(), EPSILON);
+            assertEquals(fixed.sampleSize(), auto.sampleSize());
+        }
+
+        @Test
+        @DisplayName("Ne retient aucun retard sur un AR(1) pur")
+        void shouldSelectNoLagOnAutoRegressive() {
+            AdfResult result = adf.test(referenceSeries, DeterministicTerms.CONSTANT, InformationCriterion.AIC, 1);
+
+            assertEquals(0, result.lags());
+            assertEquals(-2.362250589214, result.tau(), EPSILON);
+        }
+
+        /** Valeurs de statsmodels ; pour T = 10 la borne des degrés de liberté l'emporte sur Schwert. */
+        @ParameterizedTest(name = "T={0}, {1}")
+        @CsvSource({
+                "40, CONSTANT, 10",
+                "80, CONSTANT, 12",
+                "100, CONSTANT, 12",
+                "250, CONSTANT, 16",
+                "10, CONSTANT, 3",
+                "10, CONSTANT_AND_TREND, 2"
+        })
+        @DisplayName("Calcule la borne de Schwert p_max")
+        void shouldComputeMaxLag(int size, DeterministicTerms terms, int expected) {
+            assertEquals(expected, AugmentedDickeyFullerTest.maxLag(size, terms));
+        }
+
+        /** T = 10 sans terme : statsmodels autorise 4 retards (0 degré de liberté), on s'arrête à 3. */
+        @Test
+        @DisplayName("Garde au moins un degré de liberté sans terme déterministe")
+        void maxLagShouldKeepOneDegreeOfFreedom() {
+            assertEquals(3, AugmentedDickeyFullerTest.maxLag(10, DeterministicTerms.NONE));
+        }
+
+        @Test
+        @DisplayName("Rejette une série trop courte pour un seul régresseur")
+        void maxLagShouldRejectTooShortSeries() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> AugmentedDickeyFullerTest.maxLag(3, DeterministicTerms.CONSTANT));
+        }
+
+        @Test
+        @DisplayName("Rejette un critère nul")
+        void shouldRejectNullCriterion() {
+            assertThrows(NullPointerException.class,
+                    () -> adf.test(laggedSeries, DeterministicTerms.CONSTANT, (InformationCriterion) null, 1));
+        }
     }
 
     @Nested

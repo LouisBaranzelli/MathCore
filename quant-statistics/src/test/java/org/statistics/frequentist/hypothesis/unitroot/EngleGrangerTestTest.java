@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.statistics.descriptive.DescriptiveStatistics;
+import org.statistics.frequentist.modelselection.InformationCriterion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Tests de {@link EngleGrangerTest}.
  * <p>
  * Références : statsmodels 0.15, {@code OLS(y, add_constant(x))} pour alpha, beta, sigma
- * et {@code coint(y, x, trend="c", maxlag=p, autolag=None)} pour τ et la p-value.
+ * et {@code coint(y, x, trend="c", maxlag=p, autolag=None)} pour τ et la p-value ;
+ * {@code coint(y, x, trend="c", autolag="aic"|"bic")} pour le choix automatique des retards.
  * Séries générées avec numpy (graine 11), arrondies à 1e-4 :
  * x marche aléatoire ; y = 10 + 1,5·x + u avec u AR(1) φ = 0,5 (cointégrée) ;
  * yr marche aléatoire indépendante de x (non cointégrée).
@@ -139,6 +141,45 @@ class EngleGrangerTestTest {
         @DisplayName("Ne conclut pas à la cointégration")
         void shouldNotDetectCointegration() {
             assertFalse(engleGranger.test(independent, x, 0).isCointegrated(0.05));
+        }
+    }
+
+    @Nested
+    @DisplayName("Choix automatique des retards")
+    class AutoLagTest {
+
+        /** AIC va jusqu'à p_max = 11 (48 lignes), BIC s'arrête à 1 : même conclusion, τ très différents. */
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "AIC, 11, -4.714300310886, 0.000532709634, 48",
+                "BIC, 1, -6.053829427784, 0.000001241437, 58"
+        })
+        @DisplayName("Reproduit statsmodels coint(autolag) sur la paire cointégrée")
+        void shouldMatchReferenceOnCointegratedPair(InformationCriterion criterion, int lags, double tau,
+                                                    double pValue, int sampleSize) {
+            EngleGrangerResult result = engleGranger.test(cointegrated, x, criterion);
+
+            assertEquals(lags, result.adf().lags());
+            assertEquals(tau, result.adf().tau(), EPSILON);
+            assertEquals(pValue, result.pValue(), P_VALUE_TOLERANCE);
+            assertEquals(sampleSize, result.adf().sampleSize());
+        }
+
+        @Test
+        @DisplayName("Reproduit statsmodels coint(autolag=\"aic\") sur la paire indépendante")
+        void shouldMatchReferenceOnIndependentPair() {
+            EngleGrangerResult result = engleGranger.test(independent, x, InformationCriterion.AIC);
+
+            assertEquals(1, result.adf().lags());
+            assertEquals(-1.831098706906, result.adf().tau(), EPSILON);
+            assertFalse(result.isCointegrated(0.05));
+        }
+
+        @Test
+        @DisplayName("Rejette un critère nul")
+        void shouldRejectNullCriterion() {
+            assertThrows(NullPointerException.class,
+                    () -> engleGranger.test(cointegrated, x, (InformationCriterion) null));
         }
     }
 
