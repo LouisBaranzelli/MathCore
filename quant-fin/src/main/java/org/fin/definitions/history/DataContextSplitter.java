@@ -6,17 +6,17 @@ import org.slf4j.LoggerFactory;
 import java.util.Objects;
 
 /**
- * Découpe un {@link DataContext} en périodes d'estimation et de validation à une date de coupure commune.
+ * Découpe un {@link DataContext} en périodes d'estimation et de test à une date de coupure commune.
  * <p>
- * Garantie anti-fuite : une bougie couvre [ouverture, ouverture + durée de l'unité de temps[ ; elle n'est en
- * estimation que si elle est <b>terminée</b> à la coupure, en validation que si elle <b>s'ouvre</b> à la coupure
- * ou après. Une bougie à cheval sur la coupure (ex. la bougie journalière du jour coupé à 14 h) n'appartient
- * à aucune des deux périodes : sa clôture contient de l'information postérieure à la coupure.
- * La coupure effective diffère donc selon l'unité de temps, mais aucune information de validation ne peut
+ * Garantie anti-fuite : une bougie n'est en estimation que si sa période est <b>terminée</b> à la coupure,
+ * en test que si sa période <b>commence</b> à la coupure ou après. Une bougie à cheval sur la coupure
+ * (ex. la bougie journalière du jour coupé à 14 h, la bougie hebdomadaire d'une semaine coupée le mercredi)
+ * n'appartient à aucune des deux périodes : elle mélange de l'information d'avant et d'après la coupure.
+ * La coupure effective diffère donc selon l'unité de temps, mais aucune information de test ne peut
  * se retrouver en estimation.
  * <p>
- * Hypothèse : l'horodatage d'une bougie est son ouverture. La fin est calculée avec la durée nominale de l'unité
- * de temps (prudent : une bougie journalière est considérée terminée à minuit, après la clôture réelle).
+ * La période est déduite de l'unité de temps, pas de l'horodatage (une bougie hebdomadaire est datée du vendredi) :
+ * voir {@link CandlePeriod}. Prudent : une bougie journalière est considérée terminée à minuit, après la clôture réelle.
  */
 public final class DataContextSplitter {
 
@@ -50,15 +50,15 @@ public final class DataContextSplitter {
      * Coupure à une fraction de la durée du contexte.
      *
      * @param context          source, non nul
-     * @param outOfSampleShare part finale de la durée réservée à la validation, dans ]0, 1[
+     * @param testShare part finale de la durée réservée au test, dans ]0, 1[
      */
-    public static TemporalSplit split(DataContext context, double outOfSampleShare) {
+    public static TemporalSplit split(DataContext context, double testShare) {
         Objects.requireNonNull(context, "context must not be null");
-        if (!(outOfSampleShare > 0 && outOfSampleShare < 1)) {
-            log.error("{} invalidArgument reason=shareOutOfRange outOfSampleShare={}", LOG_TAG, outOfSampleShare);
-            throw new IllegalArgumentException("outOfSampleShare must be in ]0, 1[");
+        if (!(testShare > 0 && testShare < 1)) {
+            log.error("{} invalidArgument reason=shareOutOfRange testShare={}", LOG_TAG, testShare);
+            throw new IllegalArgumentException("testShare must be in ]0, 1[");
         }
         long span = context.getEnd() - context.getStart();
-        return split(context, context.getStart() + Math.round(span * (1.0 - outOfSampleShare)));
+        return split(context, context.getStart() + Math.round(span * (1.0 - testShare)));
     }
 }

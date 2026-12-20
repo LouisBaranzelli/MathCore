@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests de {@link DataContextSplitter} : aucune bougie de validation ne doit porter d'information
+ * Tests de {@link DataContextSplitter} : aucune bougie de test ne doit porter d'information
  * en estimation, quelle que soit l'unité de temps.
  * Contexte : du 20/02/2023 au 24/02/2023 (Paris), bougies journalières et horaires du DummyDataLoader.
  * Coupure au 22/02/2023 à 14 h : la bougie journalière du 22 est à cheval et ne doit être nulle part.
@@ -45,50 +45,87 @@ class DataContextSplitterTest {
 
     @Test
     @DisplayName("La dernière bougie horaire d'estimation se termine à la coupure")
-    void hourlyInSampleShouldEndAtSplit() {
-        CandleTimeSerie inSample = DataContextSplitter.split(context, splitAt).inSample().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
+    void hourlyEstimationShouldEndAtSplit() {
+        CandleTimeSerie estimation = DataContextSplitter.split(context, splitAt).estimation().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
 
-        assertEquals(splitAt - HOUR, inSample.getTimestamp(inSample.size() - 1));
+        assertEquals(splitAt - HOUR, estimation.getTimestamp(estimation.size() - 1));
     }
 
     @Test
-    @DisplayName("La première bougie horaire de validation s'ouvre à la coupure")
-    void hourlyOutOfSampleShouldStartAtSplit() {
-        CandleTimeSerie outOfSample = DataContextSplitter.split(context, splitAt).outOfSample().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
+    @DisplayName("La première bougie horaire de test s'ouvre à la coupure")
+    void hourlyTestShouldStartAtSplit() {
+        CandleTimeSerie testPeriod = DataContextSplitter.split(context, splitAt).test().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
 
-        assertEquals(splitAt, outOfSample.getTimestamp(0));
+        assertEquals(splitAt, testPeriod.getTimestamp(0));
     }
 
     /** La bougie du 22 se clôture après 14 h : la garder en estimation ferait fuir l'après-midi. */
     @Test
     @DisplayName("Exclut de l'estimation la bougie journalière à cheval sur la coupure")
-    void dailyInSampleShouldStopBeforeStraddlingCandle() {
+    void dailyEstimationShouldStopBeforeStraddlingCandle() {
         long day21 = TimeTools.fromDateTimeStringToLong("2023-02-21T00:00:00", ZoneIdEnum.EUROPE_PARIS);
 
-        CandleTimeSerie inSample = DataContextSplitter.split(context, splitAt).inSample().getCandleTimeSerie(Stock.AI, TimeFrame.D);
+        CandleTimeSerie estimation = DataContextSplitter.split(context, splitAt).estimation().getCandleTimeSerie(Stock.AI, TimeFrame.D);
 
-        assertEquals(day21, inSample.getTimestamp(inSample.size() - 1));
+        assertEquals(day21, estimation.getTimestamp(estimation.size() - 1));
     }
 
     @Test
-    @DisplayName("Commence la validation journalière au lendemain de la coupure")
-    void dailyOutOfSampleShouldStartNextDay() {
+    @DisplayName("Commence le test journalier au lendemain de la coupure")
+    void dailyTestShouldStartNextDay() {
         long day23 = TimeTools.fromDateTimeStringToLong("2023-02-23T00:00:00", ZoneIdEnum.EUROPE_PARIS);
 
-        CandleTimeSerie outOfSample = DataContextSplitter.split(context, splitAt).outOfSample().getCandleTimeSerie(Stock.AI, TimeFrame.D);
+        CandleTimeSerie testPeriod = DataContextSplitter.split(context, splitAt).test().getCandleTimeSerie(Stock.AI, TimeFrame.D);
 
-        assertEquals(day23, outOfSample.getTimestamp(0));
+        assertEquals(day23, testPeriod.getTimestamp(0));
     }
 
-    /** Toutes unités confondues : la fin de la dernière bougie d'estimation précède l'ouverture de la première de validation. */
+    /** Toutes unités confondues : la fin de la dernière bougie d'estimation précède l'ouverture de la première de test. */
     @Test
-    @DisplayName("Aucune bougie journalière d'estimation ne se termine après l'ouverture d'une bougie horaire de validation")
+    @DisplayName("Aucune bougie journalière d'estimation ne se termine après l'ouverture d'une bougie horaire de test")
     void noInformationShouldLeakAcrossTimeFrames() {
         TemporalSplit split = DataContextSplitter.split(context, splitAt);
-        CandleTimeSerie dailyInSample = split.inSample().getCandleTimeSerie(Stock.AI, TimeFrame.D);
-        CandleTimeSerie hourlyOutOfSample = split.outOfSample().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
+        CandleTimeSerie dailyEstimation = split.estimation().getCandleTimeSerie(Stock.AI, TimeFrame.D);
+        CandleTimeSerie hourlyTest = split.test().getCandleTimeSerie(Stock.AI, TimeFrame.HR);
 
-        assertTrue(dailyInSample.getTimestamp(dailyInSample.size() - 1) + DAY <= hourlyOutOfSample.getTimestamp(0));
+        assertTrue(dailyEstimation.getTimestamp(dailyEstimation.size() - 1) + DAY <= hourlyTest.getTimestamp(0));
+    }
+
+    /**
+     * Bougies hebdomadaires datées du vendredi (convention de l'aligneur). Coupure le mercredi 15/02 à midi :
+     * la semaine du 13 au 17 est à cheval. Elle se clôture deux jours après la coupure (look-ahead si elle
+     * était en estimation) et contient lundi-mercredi (recouvrement si elle était en test).
+     */
+    @Test
+    @DisplayName("Garde en estimation la dernière semaine terminée avant la coupure")
+    void weeklyEstimationShouldEndWithLastCompleteWeek() throws LoadingException {
+        CandleTimeSerie estimation = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).estimation()
+                .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
+
+        assertEquals(paris("2023-02-10T00:00:00"), estimation.getTimestamp(estimation.size() - 1));
+    }
+
+    @Test
+    @DisplayName("Exclut du test la semaine à cheval sur la coupure")
+    void weeklyTestShouldStartWithFirstWeekAfterSplit() throws LoadingException {
+        CandleTimeSerie testPeriod = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).test()
+                .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
+
+        assertEquals(paris("2023-02-24T00:00:00"), testPeriod.getTimestamp(0));
+    }
+
+    /** Vendredis 03, 10, 17 et 24/02/2023. */
+    private static FullDataContext weeklyContext() throws LoadingException {
+        return new FullDataContext(paris("2023-02-03T00:00:00"), paris("2023-02-24T00:00:00"), new StubImputationStrategy(),
+                List.of(new DummyDataLoader()), List.of(Stock.AI), List.of(TimeFrame.WK));
+    }
+
+    private static long wednesdayNoon() {
+        return paris("2023-02-15T12:00:00");
+    }
+
+    private static long paris(String dateTime) {
+        return TimeTools.fromDateTimeStringToLong(dateTime, ZoneIdEnum.EUROPE_PARIS);
     }
 
     @Test
@@ -96,10 +133,10 @@ class DataContextSplitterTest {
     void shouldBoundPeriods() {
         TemporalSplit split = DataContextSplitter.split(context, splitAt);
 
-        assertEquals(context.getStart(), split.inSample().getStart());
-        assertEquals(splitAt, split.inSample().getEnd());
-        assertEquals(splitAt, split.outOfSample().getStart());
-        assertEquals(context.getEnd(), split.outOfSample().getEnd());
+        assertEquals(context.getStart(), split.estimation().getStart());
+        assertEquals(splitAt, split.estimation().getEnd());
+        assertEquals(splitAt, split.test().getStart());
+        assertEquals(context.getEnd(), split.test().getEnd());
     }
 
     /** 4 jours, 25 % finaux : coupure au 23/02 à minuit. */
@@ -136,6 +173,6 @@ class DataContextSplitterTest {
     void shouldRejectEmptyPeriod() {
         TemporalSplit split = DataContextSplitter.split(context, context.getStart() + HOUR);
 
-        assertThrows(IllegalStateException.class, () -> split.inSample().getCandleTimeSerie(Stock.AI, TimeFrame.D));
+        assertThrows(IllegalStateException.class, () -> split.estimation().getCandleTimeSerie(Stock.AI, TimeFrame.D));
     }
 }

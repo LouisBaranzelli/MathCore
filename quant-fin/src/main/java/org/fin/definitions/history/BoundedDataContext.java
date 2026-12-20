@@ -3,16 +3,17 @@ package org.fin.definitions.history;
 import org.fin.definitions.assets.Instrument;
 import org.fin.definitions.candles.CandleTimeSerie;
 import org.fin.definitions.candles.SliceCompositeCandleTimeSerie;
-import org.series.TimeTools;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.ZoneId;
 import java.util.Set;
 
 /**
  * Vue d'un contexte limitée d'un côté d'une coupure, sans fuite d'information (voir {@link DataContextSplitter}).
- * BEFORE : bougies terminées à la coupure ; AFTER : bougies ouvertes à la coupure ou après.
+ * BEFORE : bougies dont la période se termine au plus tard à la coupure ;
+ * AFTER : bougies dont la période commence à la coupure ou après (voir {@link CandlePeriod}).
  */
 final class BoundedDataContext implements DataContext {
 
@@ -37,14 +38,14 @@ final class BoundedDataContext implements DataContext {
     public CandleTimeSerie getCandleTimeSerie(Instrument instrument, TimeFrame timeFrame) {
         CandleTimeSerie serie = source.getCandleTimeSerie(instrument, timeFrame);
         long cut = side == Side.BEFORE ? end : start;
-        long duration = TimeTools.fromDurationToLong(timeFrame.getDuration());
+        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
         int first = -1;
         int last = -1;
         for (int i = 0; i < serie.size(); i++) {
-            long open = serie.getTimestamp(i);
+            long timestamp = serie.getTimestamp(i);
             boolean inside = side == Side.BEFORE
-                    ? open >= start && open + duration <= cut
-                    : open >= cut && open <= end;
+                    ? timestamp >= start && CandlePeriod.end(timestamp, timeFrame, zoneId) <= cut
+                    : CandlePeriod.start(timestamp, timeFrame, zoneId) >= cut && timestamp <= end;
             if (inside) {
                 first = first == -1 ? i : first;
                 last = i;
