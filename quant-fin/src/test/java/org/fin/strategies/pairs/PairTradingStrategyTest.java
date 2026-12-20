@@ -1,5 +1,6 @@
 package org.fin.strategies.pairs;
 
+import org.fin.strategies.Side;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -91,5 +92,23 @@ class PairTradingStrategyTest {
     @DisplayName("Calcule la force d'entrée à partir du z-score")
     void strengthShouldScaleBetweenEntryAndStop(double z, double expected) {
         assertEquals(expected, PairTradingStrategy.strength(z, 2.0, 4.0), 1e-12);
+    }
+
+    /**
+     * Jambe hedge : z &gt; 0 → short spread → +β hedge ; z &lt; 0 → long spread → −β hedge.
+     * Avec β &lt; 0, le sens s'inverse (long spread = long des deux jambes).
+     */
+    @ParameterizedTest(name = "z = {0}, β = {1} -> {2}")
+    @CsvSource({"2.5, 1.5, LONG", "-2.5, 1.5, SHORT", "2.5, -0.8, SHORT", "-2.5, -0.8, LONG"})
+    @DisplayName("Déduit le sens de la jambe hedge du signe de β·z")
+    void hedgeSideShouldFollowSignOfBetaTimesZ(double z, double beta, Side expected) {
+        assertEquals(expected, PairTradingStrategy.hedgeSide(z, beta));
+    }
+
+    @ParameterizedTest(name = "z = {0}, β = {1}")
+    @CsvSource({"0.0, 1.5", "2.5, 0.0"})
+    @DisplayName("Refuse de choisir un sens quand β·z = 0")
+    void hedgeSideShouldRejectZeroDirection(double z, double beta) {
+        assertThrows(IllegalStateException.class, () -> PairTradingStrategy.hedgeSide(z, beta));
     }
 }

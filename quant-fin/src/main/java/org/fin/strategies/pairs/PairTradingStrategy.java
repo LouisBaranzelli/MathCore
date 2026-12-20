@@ -189,10 +189,34 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         }
     }
 
-    /** z < 0 (spread trop bas) : LONG dependent / short β·hedge ; z > 0 : l'inverse. À implémenter avec {@link #strength}. */
+    /**
+     * Sens de la position sur l'instrument du candidat, la jambe hedge (voir {@link PairCandidate#getInstrument}).
+     * On trade le retour du spread vers 0 : z &lt; 0, long spread (+1 dependent, −β hedge) ; z &gt; 0, short spread
+     * (−1 dependent, +β hedge). La jambe hedge est donc LONG si β·z &gt; 0, SHORT si β·z &lt; 0 : avec β &lt; 0,
+     * long spread veut dire long des deux jambes. La jambe dependent est LONG si z &lt; 0.
+     * À n'appeler que sur un signal ({@link #strength} &gt; 0).
+     *
+     * @throws IllegalStateException si z = 0 (aucun sens défini)
+     */
     @Override
     public Side side(PairTradingCalibration calibration, DataContext history) {
-        throw new UnsupportedOperationException("not implemented yet");
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        double z = lastZScore(calibration, history);
+        Side side = hedgeSide(z, calibration.beta());
+        log.debug("{} sideCompleted hedge={} z={} beta={} side={}", LOG_TAG, calibration.hedge().getTicker(), z,
+                calibration.beta(), side);
+        return side;
+    }
+
+    /** LONG si β·z &gt; 0, SHORT si β·z &lt; 0. */
+    static Side hedgeSide(double z, double beta) {
+        double direction = Math.signum(beta * z);
+        if (direction == 0.0 || Double.isNaN(direction)) {
+            log.error("{} noSideDefined z={} beta={}", LOG_TAG, z, beta);
+            throw new IllegalStateException("no side defined when beta·z = 0");
+        }
+        return direction > 0 ? Side.LONG : Side.SHORT;
     }
 
     /**
@@ -204,9 +228,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     public double strength(PairTradingCalibration calibration, DataContext history) {
         Objects.requireNonNull(calibration, "calibration must not be null");
         Objects.requireNonNull(history, "history must not be null");
-        Vector y = closes(history, calibration.dependent(), calibration.timeFrame());
-        Vector x = closes(history, calibration.hedge(), calibration.timeFrame());
-        double z = calibration.zScore(y.getValue(y.size() - 1), x.getValue(x.size() - 1));
+        double z = lastZScore(calibration, history);
         double strength = strength(z, entryZScore, pairValidity.zStop());
         log.debug("{} strengthCompleted dependent={} hedge={} z={} strength={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, strength);
@@ -245,6 +267,13 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                     LOG_TAG, pair.dependent().getTicker(), pair.hedge().getTicker(), timeFrame);
             return OptionalDouble.empty();
         }
+    }
+
+    /** z-score du spread à la dernière bougie de {@code history}. */
+    private static double lastZScore(PairTradingCalibration calibration, DataContext history) {
+        Vector y = closes(history, calibration.dependent(), calibration.timeFrame());
+        Vector x = closes(history, calibration.hedge(), calibration.timeFrame());
+        return calibration.zScore(y.getValue(y.size() - 1), x.getValue(x.size() - 1));
     }
 
     private static Vector closes(DataContext context, Instrument instrument, TimeFrame timeFrame) {
