@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
  * @param beta        ratio de couverture OLS, en nombre d'actions
  * @param sigma       écart-type du spread sur la fenêtre d'estimation
  * @param halfLife    demi-vie du retour à la moyenne, en nombre de bougies
- * @param at          dernière bougie utilisée pour l'estimation, epoch ms
+ * @param at          fin de la fenêtre d'estimation, epoch secondes
  * @param reliability score de 0 à 1, pas une probabilité
  */
 public record PairTradingCalibration(Instrument dependent,
@@ -64,6 +64,12 @@ public record PairTradingCalibration(Instrument dependent,
             log.error("{} invalidArgument reason=reliabilityOutOfRange reliability={}", LOG_TAG, reliability);
             throw new IllegalArgumentException("reliability must be in [0, 1]");
         }
+    }
+
+    /** Identité de la paire : (dependent, hedge, timeFrame), sans α, β ni date. */
+    @Override
+    public PairKey key() {
+        return new PairKey(dependent, hedge, timeFrame);
     }
 
     /** Spread pour deux prix observés au même instant. */
