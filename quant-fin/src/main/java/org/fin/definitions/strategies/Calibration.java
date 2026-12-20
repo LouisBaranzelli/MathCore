@@ -1,6 +1,5 @@
 package org.fin.definitions.strategies;
 
-import org.fin.definitions.assets.Instrument;
 import org.series.timeserie.TimeFrame;
 
 /**
@@ -12,5 +11,6 @@ public interface Calibration {
     /** Fiabilité de la relation, score de 0 à 1 (plus haut = plus fiable). Pas une probabilité. */
     double reliability();
 
-
+    /** Unité de temps des bougies sur lesquelles la relation a été estimée ; ses paramètres n'ont de sens que sur elle. */
+    TimeFrame timeFrame();
 }
