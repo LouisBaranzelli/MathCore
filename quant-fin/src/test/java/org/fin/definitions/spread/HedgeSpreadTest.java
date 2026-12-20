@@ -3,6 +3,8 @@ package org.fin.definitions.spread;
 import org.fin.definitions.candles.AnonymousCandleTimeSerie;
 import org.fin.definitions.candles.CandleTimeSerie;
 import org.junit.jupiter.api.BeforeEach;
+import org.math.vector.ArrayVector;
+import org.math.vector.Vector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -179,6 +181,47 @@ class HedgeSpreadTest {
                     new long[]{timestamps[0], timestamps[1] + 5_000L}, new double[]{82.0, 86.0});
 
             assertThrows(IllegalArgumentException.class, () -> HedgeSpread.series(y, unsynced, 0.0, 1.0));
+        }
+    }
+
+    @Nested
+    @DisplayName("Vecteurs alignés")
+    class ValuesTest {
+
+        private final Vector yPrices = new ArrayVector(new double[]{100.0, 104.0, 98.0});
+        private final Vector xPrices = new ArrayVector(new double[]{50.0, 51.0, 49.0});
+
+        /** s = y − 2 − 1,9·x : 100 − 2 − 95 = 3 ; 104 − 2 − 96,9 = 5,1 ; 98 − 2 − 93,1 = 2,9. */
+        @Test
+        @DisplayName("Applique la formule du spread à chaque indice")
+        void valuesShouldApplyFormulaPointwise() {
+            Vector spread = HedgeSpread.values(yPrices, xPrices, 2.0, 1.9);
+
+            assertEquals(3, spread.size());
+            assertEquals(3.0, spread.getValue(0), 1e-12);
+            assertEquals(5.1, spread.getValue(1), 1e-12);
+            assertEquals(2.9, spread.getValue(2), 1e-12);
+        }
+
+        @Test
+        @DisplayName("Lève IllegalArgumentException si les tailles diffèrent")
+        void valuesShouldRejectSizeMismatch() {
+            Vector shorter = new ArrayVector(new double[]{50.0, 51.0});
+
+            assertThrows(IllegalArgumentException.class, () -> HedgeSpread.values(yPrices, shorter, 0.0, 1.0));
+        }
+
+        @ParameterizedTest(name = "beta = {0}")
+        @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY})
+        @DisplayName("Lève IllegalArgumentException si un coefficient n'est pas fini")
+        void valuesShouldRejectNonFiniteCoefficient(double beta) {
+            assertThrows(IllegalArgumentException.class, () -> HedgeSpread.values(yPrices, xPrices, 0.0, beta));
+        }
+
+        @Test
+        @DisplayName("Lève NullPointerException si un vecteur est nul")
+        void valuesShouldRejectNullVector() {
+            assertThrows(NullPointerException.class, () -> HedgeSpread.values(yPrices, null, 0.0, 1.0));
         }
     }
 }

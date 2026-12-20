@@ -3,7 +3,6 @@ package org.fin.definitions.strategies.pairs;
 import org.fin.definitions.spread.HedgeSpread;
 import org.fin.definitions.strategies.WeightedScore;
 import org.fin.definitions.strategies.WeightedScore.Component;
-import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,7 +88,7 @@ public final class PairReliability {
             return OptionalDouble.empty();
         }
 
-        Vector controlSpread = spread(yControl, xControl, estimation.alpha(), estimation.beta());
+        Vector controlSpread = HedgeSpread.values(yControl, xControl, estimation.alpha(), estimation.beta());
 
         // 1. Dérive réalisée : le spread figé est-il toujours centré sur 0 ?
         double drift = Math.abs(DescriptiveStatistics.mean(controlSpread)) / full.sigma();
@@ -115,14 +114,6 @@ public final class PairReliability {
                 new Component("realizedDrift", driftWeight, drift),
                 new Component("controlAdf", controlAdfWeight, controlAdf),
                 new Component("speed", speedWeight, speed));
-    }
-
-    private static Vector spread(Vector y, Vector x, double alpha, double beta) {
-        double[] values = new double[y.size()];
-        for (int i = 0; i < values.length; i++) {
-            values[i] = HedgeSpread.value(y.getValue(i), x.getValue(i), alpha, beta);
-        }
-        return new ArrayVector(values);
     }
 
     private static void requirePositive(double value, String name) {
