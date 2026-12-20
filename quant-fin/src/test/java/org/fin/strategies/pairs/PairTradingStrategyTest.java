@@ -27,13 +27,13 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un seuil hors de ]0, 1[")
     void shouldRejectInvalidSignificance(double significance) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(significance, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability()));
+                () -> new PairTradingStrategy(significance, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @Test
     @DisplayName("Rejette un critère de retards nul")
     void shouldRejectNullCriterion() {
-        assertThrows(NullPointerException.class, () -> new PairTradingStrategy(0.05, null, 2.0, 20.0, 0.30, new PairReliability()));
+        assertThrows(NullPointerException.class, () -> new PairTradingStrategy(0.05, null, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @ParameterizedTest(name = "controlShare = {0}")
@@ -41,14 +41,14 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette une part de contrôle hors de ]0, 1[")
     void shouldRejectInvalidControlShare(double controlShare) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, controlShare, new PairReliability()));
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, controlShare, new PairReliability(), new PairValidity()));
     }
 
     @Test
     @DisplayName("Rejette une fiabilité nulle")
     void shouldRejectNullPairReliability() {
         assertThrows(NullPointerException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, null));
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, null, new PairValidity()));
     }
 
     @ParameterizedTest(name = "entryZScore = {0}")
@@ -56,7 +56,7 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un z d'entrée nul, négatif ou non fini")
     void shouldRejectInvalidEntryZScore(double entryZScore) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability()));
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @ParameterizedTest(name = "minHalfLivesInSample = {0}")
@@ -64,6 +64,13 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un nombre minimal de demi-vies nul, négatif ou non fini")
     void shouldRejectInvalidMinHalfLives(double minHalfLivesInSample) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, minHalfLivesInSample, 0.30, new PairReliability()));
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, minHalfLivesInSample, 0.30, new PairReliability(), new PairValidity()));
+    }
+
+    @Test
+    @DisplayName("Rejette des règles de validité nulles")
+    void shouldRejectNullPairValidity() {
+        assertThrows(NullPointerException.class,
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), null));
     }
 }
