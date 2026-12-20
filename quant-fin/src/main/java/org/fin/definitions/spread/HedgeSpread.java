@@ -1,6 +1,8 @@
 package org.fin.definitions.spread;
 
 import org.fin.definitions.candles.CandleTimeSerie;
+import org.math.vector.ArrayVector;
+import org.math.vector.Vector;
 import org.series.InvalidTimeSerieException;
 import org.series.timegrid.IrregularTimeGrid;
 import org.series.timeserie.DoubleTimeSerie;
@@ -33,6 +35,32 @@ public final class HedgeSpread {
             throw new IllegalArgumentException("sigma must be strictly positive and finite");
         }
         return value(y, x, alpha, beta) / sigma;
+    }
+
+    /**
+     * Spread point par point de deux vecteurs de prix alignés (même taille, même instant à chaque indice).
+     * Variante sans horodatage de {@link #series}, pour les calculs statistiques sur des fenêtres.
+     */
+    public static Vector values(Vector y, Vector x, double alpha, double beta) {
+        log.trace("{} valuesStart alpha={} beta={}", LOG_TAG, alpha, beta);
+        if (y == null || x == null) {
+            log.error("{} invalidArgument reason=nullVector", LOG_TAG);
+            throw new NullPointerException("vectors must not be null");
+        }
+        if (!Double.isFinite(alpha) || !Double.isFinite(beta)) {
+            log.error("{} invalidArgument reason=nonFiniteCoefficient alpha={} beta={}", LOG_TAG, alpha, beta);
+            throw new IllegalArgumentException("alpha and beta must be finite");
+        }
+        if (y.size() != x.size()) {
+            log.error("{} invalidArgument reason=sizeMismatch ySize={} xSize={}", LOG_TAG, y.size(), x.size());
+            throw new IllegalArgumentException("vectors have different sizes");
+        }
+        double[] values = new double[y.size()];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = value(y.getValue(i), x.getValue(i), alpha, beta);
+        }
+        log.debug("{} valuesCompleted size={}", LOG_TAG, values.length);
+        return new ArrayVector(values);
     }
 
     /**
