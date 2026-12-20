@@ -8,9 +8,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.math.vector.ArrayVector;
 import org.math.vector.SliceVector;
 import org.math.vector.Vector;
-import org.statistics.frequentist.hypothesis.unitroot.EngleGrangerResult;
-import org.statistics.frequentist.hypothesis.unitroot.EngleGrangerTest;
-import org.statistics.frequentist.modelselection.InformationCriterion;
+import org.statistics.hypothesis.unitroot.EngleGrangerResult;
+import org.statistics.hypothesis.unitroot.EngleGrangerTest;
+import org.statistics.modelselection.InformationCriterion;
 
 import java.util.OptionalDouble;
 
