@@ -9,7 +9,7 @@ import org.fin.candles.Candle;
  * @param strategyId identifiant de la stratégie qui l'a ouverte
  * @param side       sens de la position
  * @param purchase   bougie d'achat
- * @param entryTime  instant d'entrée, en millisecondes epoch
+ * @param entryTime  instant d'entrée, en secondes epoch
  * @param calibration calibration au moment de l'entrée
  */
 public record OpenPosition<C extends Calibration>(String id,

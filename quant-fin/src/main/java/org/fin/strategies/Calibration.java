@@ -13,4 +13,10 @@ public interface Calibration {
 
     /** Unité de temps des bougies sur lesquelles la relation a été estimée ; ses paramètres n'ont de sens que sur elle. */
     TimeFrame timeFrame();
+
+    /**
+     * Identité de la relation, indépendante de ses paramètres estimés : deux calibrations de même clé
+     * (au sens de {@code equals}) décrivent la même relation, recalibrée ou non. Sert de clé dans {@link StrategyBook}.
+     */
+    Object key();
 }
