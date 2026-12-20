@@ -3,7 +3,6 @@ package org.fin.definitions.strategies.pairs;
 import org.fin.definitions.assets.Instrument;
 import org.fin.definitions.spread.HedgeSpread;
 import org.fin.definitions.strategies.Calibration;
-import org.fin.definitions.strategies.Side;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,14 +13,17 @@ import org.slf4j.LoggerFactory;
  *
  * @param dependent   jambe y, celle qu'on achète sur un signal LONG
  * @param hedge       jambe x, couverte à raison de beta actions par action y
+ * @param timeFrame   unité de temps des bougies d'estimation (demi-vie et sigma s'y rapportent)
  * @param alpha       ordonnée à l'origine OLS
  * @param beta        ratio de couverture OLS, en nombre d'actions
  * @param sigma       écart-type du spread sur la fenêtre d'estimation
  * @param halfLife    demi-vie du retour à la moyenne, en nombre de bougies
+ * @param at          dernière bougie utilisée pour l'estimation, epoch ms
  * @param reliability score de 0 à 1, pas une probabilité
  */
 public record PairTradingCalibration(Instrument dependent,
                                      Instrument hedge,
+                                     TimeFrame timeFrame,
                                      double alpha,
                                      double beta,
                                      double sigma,
@@ -41,6 +43,10 @@ public record PairTradingCalibration(Instrument dependent,
         if (dependent.equals(hedge)) {
             log.error("{} invalidArgument reason=identicalLegs ticker={}", LOG_TAG, dependent.getTicker());
             throw new IllegalArgumentException("dependent and hedge must differ");
+        }
+        if (timeFrame == null) {
+            log.error("{} invalidArgument reason=nullTimeFrame", LOG_TAG);
+            throw new NullPointerException("timeFrame must not be null");
         }
         if (!Double.isFinite(alpha) || !Double.isFinite(beta)) {
             log.error("{} invalidArgument reason=nonFiniteCoefficient alpha={} beta={}", LOG_TAG, alpha, beta);

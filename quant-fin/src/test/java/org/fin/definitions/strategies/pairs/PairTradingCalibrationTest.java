@@ -33,14 +33,14 @@ class PairTradingCalibrationTest {
 
     /** Calibration valide avec un seul paramètre modifié, pour les tests de validation. */
     private PairTradingCalibration calibration(double sigma, double halfLife, double reliability) {
-        return new PairTradingCalibration(dependent, hedge, 0.0, 2.0, sigma, halfLife, ESTIMATED_AT, reliability);
+        return new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, 2.0, sigma, halfLife, ESTIMATED_AT, reliability);
     }
 
     @Test
     @DisplayName("Calcule le spread y − alpha − beta·x")
     void spreadShouldApplyCoefficients() {
         PairTradingCalibration calibration =
-                new PairTradingCalibration(dependent, hedge, 1.0, 2.0, 2.0, 10.0, ESTIMATED_AT, 0.8);
+                new PairTradingCalibration(dependent, hedge, TimeFrame.D, 1.0, 2.0, 2.0, 10.0, ESTIMATED_AT, 0.8);
 
         assertEquals(104.0 - 1.0 - 2.0 * 51.0, calibration.spread(104.0, 51.0), EPSILON);
     }
@@ -63,14 +63,21 @@ class PairTradingCalibrationTest {
     @DisplayName("Rejette une jambe nulle")
     void constructorShouldRejectNullLeg() {
         assertThrows(NullPointerException.class,
-                () -> new PairTradingCalibration(null, hedge, 0.0, 2.0, 1.0, 10.0, ESTIMATED_AT, 0.5));
+                () -> new PairTradingCalibration(null, hedge, TimeFrame.D, 0.0, 2.0, 1.0, 10.0, ESTIMATED_AT, 0.5));
     }
 
     @Test
     @DisplayName("Rejette deux jambes identiques")
     void constructorShouldRejectIdenticalLegs() {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingCalibration(dependent, dependent, 0.0, 2.0, 1.0, 10.0, ESTIMATED_AT, 0.5));
+                () -> new PairTradingCalibration(dependent, dependent, TimeFrame.D, 0.0, 2.0, 1.0, 10.0, ESTIMATED_AT, 0.5));
+    }
+
+    @Test
+    @DisplayName("Rejette une unité de temps nulle")
+    void shouldRejectNullTimeFrame() {
+        assertThrows(NullPointerException.class,
+                () -> new PairTradingCalibration(dependent, hedge, null, 0.0, 2.0, 1.0, 10.0, ESTIMATED_AT, 0.5));
     }
 
     @ParameterizedTest(name = "beta = {0}")
@@ -78,7 +85,7 @@ class PairTradingCalibrationTest {
     @DisplayName("Rejette un beta non fini")
     void constructorShouldRejectNonFiniteBeta(double beta) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingCalibration(dependent, hedge, 0.0, beta, 1.0, 10.0, ESTIMATED_AT, 0.5));
+                () -> new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 10.0, ESTIMATED_AT, 0.5));
     }
 
     @ParameterizedTest(name = "sigma = {0}")

@@ -36,17 +36,21 @@ public class InstrumentService {
         return findInstruments(null, country);
     }
 
+    /**
+     * Toutes les paires distinctes {i, j} des instruments, sans doublon ni paire (a, a).
+     * Ordre déterministe : instruments triés par ticker, le premier de chaque paire a le plus petit ticker.
+     * Sans ce tri, l'ordre d'un HashSet d'enums (hashCode d'identité) peut changer d'une exécution à l'autre.
+     */
     public static List<Map.Entry<Instrument, Instrument>> combine(List<Instrument> instruments){
-        assert (instruments != null);
-        List<Instrument> setInstruments = new ArrayList<>(new HashSet<>(instruments));
+        Objects.requireNonNull(instruments, "instruments cannot be null");
+        List<Instrument> sorted = instruments.stream()
+                .distinct()
+                .sorted(Comparator.comparing(Instrument::getTicker))
+                .toList();
         List<Map.Entry<Instrument, Instrument>> results = new ArrayList<>();
-        if (setInstruments.size() <= 1){
-            return Collections.emptyList();
-        } else {
-            for (int i = 0 ; i<setInstruments.size(); i++){
-                for (int j=i+1; j<setInstruments.size(); j++){
-                    results.add(Map.entry(setInstruments.get(i), setInstruments.get(j)));
-                }
+        for (int i = 0 ; i < sorted.size(); i++){
+            for (int j = i + 1; j < sorted.size(); j++){
+                results.add(Map.entry(sorted.get(i), sorted.get(j)));
             }
         }
         return Collections.unmodifiableList(results);
