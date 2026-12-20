@@ -8,8 +8,8 @@ import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.statistics.data.Sample;
-import org.statistics.distributions.monovariate.continuous.EmpiricalDistribution;
+import org.statistics.sample.Sample;
+import org.statistics.distributions.univariate.continuous.EmpiricalDistribution;
 
 import java.util.ArrayList;
 import java.util.List;

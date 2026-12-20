@@ -13,10 +13,10 @@ import org.math.vector.Vector;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.statistics.frequentist.hypothesis.unitroot.AdfResult;
-import org.statistics.frequentist.hypothesis.unitroot.EngleGrangerResult;
-import org.statistics.frequentist.hypothesis.unitroot.EngleGrangerTest;
-import org.statistics.frequentist.modelselection.InformationCriterion;
+import org.statistics.hypothesis.unitroot.AdfResult;
+import org.statistics.hypothesis.unitroot.EngleGrangerResult;
+import org.statistics.hypothesis.unitroot.EngleGrangerTest;
+import org.statistics.modelselection.InformationCriterion;
 
 import java.util.ArrayList;
 import java.util.Collections;
