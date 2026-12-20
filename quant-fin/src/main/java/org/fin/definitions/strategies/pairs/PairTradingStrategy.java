@@ -7,6 +7,8 @@ import org.fin.definitions.strategies.Candidate;
 import org.fin.definitions.strategies.OpenPosition;
 import org.fin.definitions.strategies.Side;
 import org.fin.definitions.strategies.Strategy;
+import org.math.vector.SliceVector;
+import org.math.vector.Vector;
 import org.series.timeserie.DoubleTimeSerie;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalDouble;
 
 /**
  * Pairs trading sur spread cointégré (Engle-Granger).
@@ -42,16 +45,24 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * ≤ 20 retire une partie des fausses paires sans perdre de vraies paires ; au-delà, on perd aussi des vraies.
      */
     public static final double DEFAULT_MIN_HALF_LIVES_IN_SAMPLE = 20.0;
+    /** Part finale de la fenêtre réservée au contrôle hors échantillon par défaut. */
+    public static final double DEFAULT_CONTROL_SHARE = 0.30;
 
     private final EngleGrangerTest engleGrangerTest = new EngleGrangerTest();
     private final double significance;
     private final InformationCriterion lagCriterion;
     private final double entryZScore;
     private final double minHalfLivesInSample;
+    private final double controlShare;
+    private final PairReliability pairReliability;
 
-    /** Paramètres par défaut : 5 %, BIC, |z| ≥ 2, au moins 20 demi-vies dans l'échantillon. */
+    /**
+     * Paramètres par défaut : 5 %, BIC, |z| ≥ 2, au moins 20 demi-vies dans l'échantillon, 30 % de contrôle,
+     * {@link PairReliability} par défaut.
+     */
     public PairTradingStrategy() {
-        this(DEFAULT_SIGNIFICANCE, InformationCriterion.BIC, DEFAULT_ENTRY_Z_SCORE, DEFAULT_MIN_HALF_LIVES_IN_SAMPLE);
+        this(DEFAULT_SIGNIFICANCE, InformationCriterion.BIC, DEFAULT_ENTRY_Z_SCORE, DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
+                DEFAULT_CONTROL_SHARE, new PairReliability());
     }
 
     /**
@@ -63,9 +74,13 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * @param minHalfLivesInSample nombre minimal de demi-vies dans l'échantillon (T / demi-vie), > 0 : assez de cycles
      *                             observés pour croire au retour à la moyenne. Ne protège pas des faux positifs
      *                             (la demi-vie vient du même γ̂ que le test)
+     * @param controlShare         part finale de la fenêtre réservée au contrôle hors échantillon, dans ]0, 1[ ;
+     *                             la période d'estimation (le reste) est d'autant plus courte, donc moins puissante
+     * @param pairReliability      filtres hors échantillon et stabilité, et score de {@code reliability()}
      */
     public PairTradingStrategy(double significance, InformationCriterion lagCriterion,
-                               double entryZScore, double minHalfLivesInSample) {
+                               double entryZScore, double minHalfLivesInSample, double controlShare,
+                               PairReliability pairReliability) {
         if (!(significance > 0 && significance < 1)) {
             log.error("{} invalidArgument reason=significanceOutOfRange significance={}", LOG_TAG, significance);
             throw new IllegalArgumentException("significance must be in ]0, 1[");
@@ -82,10 +97,20 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
             log.error("{} invalidArgument reason=nonPositiveMinHalfLives minHalfLivesInSample={}", LOG_TAG, minHalfLivesInSample);
             throw new IllegalArgumentException("minHalfLivesInSample must be strictly positive and finite");
         }
+        if (!(controlShare > 0 && controlShare < 1)) {
+            log.error("{} invalidArgument reason=controlShareOutOfRange controlShare={}", LOG_TAG, controlShare);
+            throw new IllegalArgumentException("controlShare must be in ]0, 1[");
+        }
+        if (pairReliability == null) {
+            log.error("{} invalidArgument reason=nullPairReliability", LOG_TAG);
+            throw new NullPointerException("pairReliability must not be null");
+        }
         this.significance = significance;
         this.lagCriterion = lagCriterion;
         this.entryZScore = entryZScore;
         this.minHalfLivesInSample = minHalfLivesInSample;
+        this.controlShare = controlShare;
+        this.pairReliability = pairReliability;
     }
 
     @Override
@@ -101,9 +126,16 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 DoubleTimeSerie dependent = context.getCandleTimeSerie(instrumentPair.dependent(), timeFrame).getCloseTimeSerie();
                 DoubleTimeSerie hedge = context.getCandleTimeSerie(instrumentPair.hedge(), timeFrame).getCloseTimeSerie();
-                EngleGrangerResult engleGrangerResult = engleGrangerTest.test(dependent.toVector(), hedge.toVector(), lagCriterion);
-                if (isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
-                    PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd());
+                Vector y = dependent.toVector();
+                Vector x = hedge.toVector();
+                EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
+                if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
+                    continue;
+                }
+                OptionalDouble reliability = reliability(y, x, engleGrangerResult);
+                if (reliability.isPresent()) {
+                    PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd(),
+                            reliability.getAsDouble());
                     candidates.add(new PairCandidate(calibration, context.getEnd()));
                 }
             }
@@ -134,6 +166,21 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     }
 
     /**
+     * Découpe la fenêtre en estimation puis contrôle (disjointes, dans l'ordre du temps) et délègue le score.
+     * Les séries du contexte étant alignées, un découpage par index est un découpage temporel.
+     */
+    private OptionalDouble reliability(Vector y, Vector x, EngleGrangerResult full) {
+        int size = y.size();
+        int split = (int) Math.round(size * (1.0 - controlShare));
+        Vector yEstimation = new SliceVector(y, 0, split);
+        Vector xEstimation = new SliceVector(x, 0, split);
+        Vector yControl = new SliceVector(y, split, size);
+        Vector xControl = new SliceVector(x, split, size);
+        EngleGrangerResult estimation = engleGrangerTest.test(yEstimation, xEstimation, lagCriterion);
+        return pairReliability.evaluate(full, estimation, yControl, xControl);
+    }
+
+    /**
      * Cointégrée au seuil, retour à la moyenne progressif (−1 < γ̂ < 0) et assez de demi-vies dans l'échantillon.
      * γ̂ ≤ −1 : le spread sur-corrige (change de signe à chaque pas), demi-vie non définie.
      */
@@ -157,8 +204,8 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         return true;
     }
 
-    /** Fiabilité provisoire : 1 − p-value (plus haut = plus fiable), en attendant un vrai score. */
-    private PairTradingCalibration from(EngleGrangerResult engleGrangerResult, InstrumentPair instrumentPair, TimeFrame timeFrame, long at) {
+    private PairTradingCalibration from(EngleGrangerResult engleGrangerResult, InstrumentPair instrumentPair, TimeFrame timeFrame, long at,
+                                        double reliability) {
         return new PairTradingCalibration(
                 instrumentPair.dependent(),
                 instrumentPair.hedge(),
@@ -168,7 +215,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                 engleGrangerResult.sigma(),
                 engleGrangerResult.adfResult().halfLife(),
                 at,
-                1.0 - engleGrangerResult.pValue()
+                reliability
         );
     }
 }
