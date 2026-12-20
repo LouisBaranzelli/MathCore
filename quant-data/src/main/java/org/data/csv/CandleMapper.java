@@ -1,9 +1,9 @@
 package org.data.csv;
 
 import org.common.CsvMapper;
-import org.fin.definitions.assets.Instrument;
-import org.fin.definitions.assets.InstrumentFactory;
-import org.fin.definitions.candles.Candle;
+import org.fin.instruments.Instrument;
+import org.fin.instruments.InstrumentFactory;
+import org.fin.candles.Candle;
 
 import java.util.List;
 import java.util.stream.Collectors;

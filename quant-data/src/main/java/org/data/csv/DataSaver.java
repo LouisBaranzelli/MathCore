@@ -1,8 +1,8 @@
 package org.data.csv;
 
 import org.data.SavingException;
-import org.fin.definitions.assets.Instrument;
-import org.fin.definitions.candles.Candle;
+import org.fin.instruments.Instrument;
+import org.fin.candles.Candle;
 import org.series.timeserie.TimeFrame;
 
 import java.util.List;

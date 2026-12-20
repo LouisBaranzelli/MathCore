@@ -1,9 +1,9 @@
 package org.data.csv;
 
-import org.fin.definitions.LoadingException;
-import org.fin.definitions.assets.Stock;
-import org.fin.definitions.candles.Candle;
-import org.fin.definitions.history.AlignerService;
+import org.fin.loading.LoadingException;
+import org.fin.instruments.Stock;
+import org.fin.candles.Candle;
+import org.fin.calendar.AlignerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
