@@ -55,14 +55,15 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     private final double minHalfLivesInSample;
     private final double controlShare;
     private final PairReliability pairReliability;
+    private final PairValidity pairValidity;
 
     /**
      * Paramètres par défaut : 5 %, BIC, |z| ≥ 2, au moins 20 demi-vies dans l'échantillon, 30 % de contrôle,
-     * {@link PairReliability} par défaut.
+     * {@link PairReliability} et {@link PairValidity} par défaut.
      */
     public PairTradingStrategy() {
         this(DEFAULT_SIGNIFICANCE, InformationCriterion.BIC, DEFAULT_ENTRY_Z_SCORE, DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
-                DEFAULT_CONTROL_SHARE, new PairReliability());
+                DEFAULT_CONTROL_SHARE, new PairReliability(), new PairValidity());
     }
 
     /**
@@ -77,10 +78,11 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * @param controlShare         part finale de la durée du contexte réservée au contrôle hors échantillon, dans ]0, 1[ ;
      *                             la période d'estimation (le reste) est d'autant plus courte, donc moins puissante
      * @param pairReliability      filtres hors échantillon et stabilité, et score de {@code reliability()}
+     * @param pairValidity         règles de {@link #isStillValid} (rupture, péremption, dérive)
      */
     public PairTradingStrategy(double significance, InformationCriterion lagCriterion,
                                double entryZScore, double minHalfLivesInSample, double controlShare,
-                               PairReliability pairReliability) {
+                               PairReliability pairReliability, PairValidity pairValidity) {
         if (!(significance > 0 && significance < 1)) {
             log.error("{} invalidArgument reason=significanceOutOfRange significance={}", LOG_TAG, significance);
             throw new IllegalArgumentException("significance must be in ]0, 1[");
@@ -105,12 +107,17 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
             log.error("{} invalidArgument reason=nullPairReliability", LOG_TAG);
             throw new NullPointerException("pairReliability must not be null");
         }
+        if (pairValidity == null) {
+            log.error("{} invalidArgument reason=nullPairValidity", LOG_TAG);
+            throw new NullPointerException("pairValidity must not be null");
+        }
         this.significance = significance;
         this.lagCriterion = lagCriterion;
         this.entryZScore = entryZScore;
         this.minHalfLivesInSample = minHalfLivesInSample;
         this.controlShare = controlShare;
         this.pairReliability = pairReliability;
+        this.pairValidity = pairValidity;
     }
 
     @Override
@@ -143,9 +150,38 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         return Collections.unmodifiableList(candidates);
     }
 
+    /**
+     * Évalue {@link PairValidity} sur les seules bougies postérieures à {@code calibration.at()}, isolées avec
+     * {@link DataContextSplitter} : la fenêtre de calibration ne peut pas biaiser le contrôle en faveur de la paire.
+     * L'appelant garantit que {@code history} ne contient pas de futur. Si {@code history} commence après la
+     * calibration, il est pris en entier (l'âge est alors sous-estimé).
+     */
     @Override
     public boolean isStillValid(PairTradingCalibration calibration, DataContext history) {
-        return false;
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        log.trace("{} isStillValidStart dependent={} hedge={} at={}", LOG_TAG,
+                calibration.dependent().getTicker(), calibration.hedge().getTicker(), calibration.at());
+        if (calibration.at() >= history.getEnd()) {
+            log.debug("{} isStillValidCompleted valid=true reason=noDataAfterCalibration", LOG_TAG);
+            return true;
+        }
+        DataContext afterCalibration = history;
+        if (calibration.at() > history.getStart()) {
+            afterCalibration = DataContextSplitter.split(history, calibration.at()).test();
+        } else {
+            log.warn("{} historyStartsAfterCalibration at={} start={}", LOG_TAG, calibration.at(), history.getStart());
+        }
+        try {
+            Vector y = closes(afterCalibration, calibration.dependent(), calibration.timeFrame());
+            Vector x = closes(afterCalibration, calibration.hedge(), calibration.timeFrame());
+            boolean valid = pairValidity.isValid(calibration, y, x);
+            log.debug("{} isStillValidCompleted valid={}", LOG_TAG, valid);
+            return valid;
+        } catch (IllegalStateException e) {
+            log.debug("{} isStillValidCompleted valid=true reason=noCompleteCandleAfterCalibration", LOG_TAG);
+            return true;
+        }
     }
 
     /** z < 0 (spread trop bas) : LONG dependent / short β·hedge ; z > 0 : l'inverse. À implémenter avec {@link #strength}. */
