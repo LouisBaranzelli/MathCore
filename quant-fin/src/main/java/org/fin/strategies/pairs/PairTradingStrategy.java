@@ -71,7 +71,8 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      *                             beaucoup de paires : environ significance × nombre de tests faux positifs attendus
      * @param lagCriterion         critère de choix des retards de l'ADF sur le spread ; BIC est plus parcimonieux
      *                             (plus puissant), AIC garde plus de retards
-     * @param entryZScore          |z| minimal du spread pour entrer, en écarts-types, > 0 (utilisé par {@link #strength})
+     * @param entryZScore          |z| minimal du spread pour entrer, en écarts-types, &gt; 0 et &lt; zStop de
+     *                             {@code pairValidity} (utilisé par {@link #strength})
      * @param minHalfLivesInSample nombre minimal de demi-vies dans l'échantillon (T / demi-vie), > 0 : assez de cycles
      *                             observés pour croire au retour à la moyenne. Ne protège pas des faux positifs
      *                             (la demi-vie vient du même γ̂ que le test)
@@ -110,6 +111,10 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         if (pairValidity == null) {
             log.error("{} invalidArgument reason=nullPairValidity", LOG_TAG);
             throw new NullPointerException("pairValidity must not be null");
+        }
+        if (!(entryZScore < pairValidity.zStop())) {
+            log.error("{} invalidArgument reason=entryNotBelowStop entryZScore={} zStop={}", LOG_TAG, entryZScore, pairValidity.zStop());
+            throw new IllegalArgumentException("entryZScore must be below zStop");
         }
         this.significance = significance;
         this.lagCriterion = lagCriterion;
@@ -190,9 +195,31 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         throw new UnsupportedOperationException("not implemented yet");
     }
 
+    /**
+     * Force d'entrée à partir du |z| de la dernière bougie de {@code history} : 0 sous {@code entryZScore},
+     * puis linéaire jusqu'à 1 au zStop de {@link PairValidity}, 0 au-delà (relation jugée rompue).
+     * Mesure le gain potentiel du retour à 0, pas le risque de rupture (porté par la fiabilité et {@link #isStillValid}).
+     */
     @Override
     public double strength(PairTradingCalibration calibration, DataContext history) {
-        return 0;
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        Vector y = closes(history, calibration.dependent(), calibration.timeFrame());
+        Vector x = closes(history, calibration.hedge(), calibration.timeFrame());
+        double z = calibration.zScore(y.getValue(y.size() - 1), x.getValue(x.size() - 1));
+        double strength = strength(z, entryZScore, pairValidity.zStop());
+        log.debug("{} strengthCompleted dependent={} hedge={} z={} strength={}", LOG_TAG,
+                calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, strength);
+        return strength;
+    }
+
+    /** (|z| − entrée) / (zStop − entrée) sur [entrée, zStop[, 0 ailleurs. */
+    static double strength(double z, double entryZScore, double zStop) {
+        double distance = Math.abs(z);
+        if (distance < entryZScore || distance >= zStop) {
+            return 0.0;
+        }
+        return (distance - entryZScore) / (zStop - entryZScore);
     }
 
     @Override

@@ -3,10 +3,12 @@ package org.fin.strategies.pairs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.statistics.modelselection.InformationCriterion;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -72,5 +74,22 @@ class PairTradingStrategyTest {
     void shouldRejectNullPairValidity() {
         assertThrows(NullPointerException.class,
                 () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), null));
+    }
+
+    @ParameterizedTest(name = "entrée = {0}")
+    @ValueSource(doubles = {4.0, 5.0})
+    @DisplayName("Rejette un seuil d'entrée qui n'est pas sous zStop")
+    void shouldRejectEntryNotBelowZStop(double entryZScore) {
+        assertThrows(IllegalArgumentException.class,
+                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
+    }
+
+    /** Entrée 2, zStop 4 : 0 sous 2, linéaire de 0 à 1 entre 2 et 4, 0 dès 4 (rupture). Symétrique en z. */
+    @ParameterizedTest(name = "z = {0} -> {1}")
+    @CsvSource({"0.0, 0.0", "0.5, 0.0", "1.99, 0.0", "2.0, 0.0", "3.0, 0.5", "-3.0, 0.5", "3.5, 0.75", "-2.5, 0.25",
+            "3.999, 0.9995", "4.0, 0.0", "-6.0, 0.0"})
+    @DisplayName("Calcule la force d'entrée à partir du z-score")
+    void strengthShouldScaleBetweenEntryAndStop(double z, double expected) {
+        assertEquals(expected, PairTradingStrategy.strength(z, 2.0, 4.0), 1e-12);
     }
 }

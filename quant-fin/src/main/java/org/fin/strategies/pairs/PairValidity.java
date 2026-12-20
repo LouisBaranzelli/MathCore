@@ -94,6 +94,11 @@ public final class PairValidity {
         return true;
     }
 
+    /** |z| du dernier spread à partir duquel la relation est jugée rompue. */
+    public double zStop() {
+        return zStop;
+    }
+
     private static void requirePositive(double value, String name) {
         if (!(value > 0) || Double.isInfinite(value)) {
             log.error("{} invalidArgument reason=nonPositive name={} value={}", LOG_TAG, name, value);
