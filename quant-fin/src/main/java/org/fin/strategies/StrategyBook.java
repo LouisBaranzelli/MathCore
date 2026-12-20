@@ -20,6 +20,24 @@ public final class StrategyBook<C extends Calibration> {
     private final Map<Object, Candidate<C>> candidates = new LinkedHashMap<>();
     private final Map<Object, OpenPosition<C>> openPositions = new LinkedHashMap<>();
 
+    /** Carnet vide. */
+    public StrategyBook() {
+    }
+
+    /**
+     * Carnet initialisé, par exemple à la reprise d'un live ou d'un backtest. Les positions sont ouvertes d'abord,
+     * avec les mêmes règles que {@link #open} et {@link #addCandidate} : un candidat sur une relation déjà en
+     * position est ignoré, deux positions sur la même relation sont refusées.
+     *
+     * @throws IllegalStateException si deux positions portent sur la même relation
+     */
+    public StrategyBook(List<OpenPosition<C>> openPositions, List<Candidate<C>> candidates) {
+        Objects.requireNonNull(openPositions, "openPositions must not be null");
+        Objects.requireNonNull(candidates, "candidates must not be null");
+        openPositions.forEach(this::open);
+        candidates.forEach(this::addCandidate);
+    }
+
     /**
      * Ajoute un candidat, ou remplace celui de même clé (calibration plus récente).
      *
@@ -57,6 +75,21 @@ public final class StrategyBook<C extends Calibration> {
         candidates.remove(key);
         openPositions.put(key, position);
         log.info("{} positionOpened key={} side={}", LOG_TAG, key, position.side());
+    }
+
+    /**
+     * Retire une position clôturée.
+     *
+     * @throws IllegalStateException si aucune position n'est ouverte sur cette relation
+     */
+    public void close(OpenPosition<C> position) {
+        Objects.requireNonNull(position, "position must not be null");
+        Object key = position.calibration().key();
+        if (openPositions.remove(key) == null) {
+            log.error("{} noOpenPosition key={}", LOG_TAG, key);
+            throw new IllegalStateException("no position open on " + key);
+        }
+        log.info("{} positionClosed key={}", LOG_TAG, key);
     }
 
     /** Copie des candidats, dans l'ordre d'ajout. */

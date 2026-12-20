@@ -112,4 +112,49 @@ class StrategyBookTest {
     void shouldRejectNullCandidate() {
         assertThrows(NullPointerException.class, () -> book.addCandidate(null));
     }
+
+    @Test
+    @DisplayName("Retire une position clôturée")
+    void closeShouldRemovePosition() {
+        OpenPosition<PairTradingCalibration> position = position(calibration(Indicator.VIX, Indicator.DXY, 2.0));
+        book.open(position);
+
+        book.close(position);
+
+        assertTrue(book.getOpenPositions().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Refuse de clôturer une position absente")
+    void closeShouldRejectUnknownPosition() {
+        assertThrows(IllegalStateException.class, () -> book.close(position(calibration(Indicator.VIX, Indicator.DXY, 2.0))));
+    }
+
+    /** VIX/DXY est déjà en position : son candidat est ignoré, DXY/VIX reste candidat. */
+    @Test
+    @DisplayName("Initialise le carnet avec des positions puis des candidats")
+    void constructorShouldOpenPositionsThenAddCandidates() {
+        StrategyBook<PairTradingCalibration> initialized = new StrategyBook<>(
+                List.of(position(calibration(Indicator.VIX, Indicator.DXY, 2.0))),
+                List.of(candidate(Indicator.VIX, Indicator.DXY, 3.5), candidate(Indicator.DXY, Indicator.VIX, 0.5)));
+
+        assertEquals(1, initialized.getOpenPositions().size());
+        assertEquals(1, initialized.getCandidates().size());
+        assertEquals(Indicator.DXY, initialized.getCandidates().get(0).getCalibration().dependent());
+    }
+
+    @Test
+    @DisplayName("Refuse deux positions initiales sur la même relation")
+    void constructorShouldRejectDuplicatePositions() {
+        List<OpenPosition<PairTradingCalibration>> positions = List.of(
+                position(calibration(Indicator.VIX, Indicator.DXY, 2.0)), position(calibration(Indicator.VIX, Indicator.DXY, 3.5)));
+
+        assertThrows(IllegalStateException.class, () -> new StrategyBook<>(positions, List.of()));
+    }
+
+    @Test
+    @DisplayName("Rejette une liste initiale nulle")
+    void constructorShouldRejectNullLists() {
+        assertThrows(NullPointerException.class, () -> new StrategyBook<PairTradingCalibration>(null, List.of()));
+    }
 }

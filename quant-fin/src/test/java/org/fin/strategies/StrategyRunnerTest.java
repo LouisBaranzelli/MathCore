@@ -1,5 +1,6 @@
 package org.fin.strategies;
 
+import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
 import org.fin.context.DataContext;
 import org.fin.instruments.Indicator;
@@ -22,8 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests de {@link StrategyRunner} avec une stratégie factice : validité et force fixées par β de la calibration
- * (β = 1 : invalide ; β = 2 : force 0,8 ; β = 3 : force 0,3). Le contexte n'est lu que pour son instant courant.
+ * Tests de {@link StrategyRunner} avec une stratégie factice pilotée par β de la calibration :
+ * β = 1 : invalide ; β = 2 : force 0,8 ; β = 3 : force 0,3 ; β = 4 : pression de sortie 0,9 (0,1 sinon).
+ * Seuils : entrée 0,5, sortie 0,7. Le contexte n'est lu que pour son instant courant.
  */
 @DisplayName("Exécution d'une stratégie sur son carnet")
 class StrategyRunnerTest {
@@ -31,13 +33,14 @@ class StrategyRunnerTest {
     private static final long NOW = 1_700_000_000L;
 
     private final List<EntryDecision<PairTradingCalibration>> decisions = new ArrayList<>();
+    private final List<ExitDecision<PairTradingCalibration>> exits = new ArrayList<>();
     private StrategyBook<PairTradingCalibration> book;
     private StrategyRunner<PairTradingCalibration> runner;
 
     @BeforeEach
     void setUp() {
         book = new StrategyBook<>();
-        runner = new StrategyRunner<>(new FakeStrategy(), 0.5, decisions::add);
+        runner = new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, decisions::add, exits::add);
     }
 
     private static PairCandidate candidate(Indicator dependent, Indicator hedge, double beta) {
@@ -92,13 +95,74 @@ class StrategyRunnerTest {
     @ValueSource(doubles = {0.0, -0.1, 1.1, Double.NaN})
     @DisplayName("Rejette un seuil hors de ]0, 1]")
     void shouldRejectInvalidThreshold(double threshold) {
-        assertThrows(IllegalArgumentException.class, () -> new StrategyRunner<>(new FakeStrategy(), threshold, decisions::add));
+        assertThrows(IllegalArgumentException.class, () -> new StrategyRunner<>(new FakeStrategy(), threshold, 0.7, decisions::add, exits::add));
+    }
+
+    @ParameterizedTest(name = "seuil de sortie = {0}")
+    @ValueSource(doubles = {0.0, 1.5})
+    @DisplayName("Rejette un seuil de sortie hors de ]0, 1]")
+    void shouldRejectInvalidExitThreshold(double threshold) {
+        assertThrows(IllegalArgumentException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, threshold, decisions::add, exits::add));
+    }
+
+    @Test
+    @DisplayName("Rejette un consommateur de sortie nul")
+    void shouldRejectNullExitConsumer() {
+        assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, decisions::add, null));
+    }
+
+    private static OpenPosition<PairTradingCalibration> position(double beta) {
+        return new OpenPosition<>("p1", "pairs", Side.LONG, Candle.randomCandle(0L), 0L, candidate(Indicator.VIX, Indicator.DXY, beta).getCalibration());
+    }
+
+    @Test
+    @DisplayName("Sort d'une position dont la relation ne tient plus, sans évaluer la pression")
+    void shouldExitInvalidatedPosition() {
+        book.open(position(1.0));
+
+        runner.execute(book, new FixedTimeContext());
+
+        assertEquals(1, exits.size());
+        assertEquals(ExitReason.INVALIDATED, exits.get(0).reason());
+        assertTrue(Double.isNaN(exits.get(0).sellPressure()));
+    }
+
+    @Test
+    @DisplayName("Sort d'une position dont la pression atteint le seuil")
+    void shouldExitOnSellPressure() {
+        OpenPosition<PairTradingCalibration> position = position(4.0);
+        book.open(position);
+
+        runner.execute(book, new FixedTimeContext());
+
+        assertEquals(List.of(new ExitDecision<>(position, ExitReason.SELL_PRESSURE, 0.9, NOW)), exits);
+    }
+
+    @Test
+    @DisplayName("Garde une position sous le seuil de sortie")
+    void shouldHoldPositionBelowExitThreshold() {
+        book.open(position(2.0));
+
+        runner.execute(book, new FixedTimeContext());
+
+        assertTrue(exits.isEmpty());
+    }
+
+    /** Le consommateur ferme la position après exécution, pas le runner. */
+    @Test
+    @DisplayName("Laisse la position dans le carnet après la décision de sortie")
+    void shouldKeepPositionUntilClosed() {
+        book.open(position(4.0));
+
+        runner.execute(book, new FixedTimeContext());
+
+        assertEquals(1, book.getOpenPositions().size());
     }
 
     @Test
     @DisplayName("Rejette un consommateur nul")
     void shouldRejectNullConsumer() {
-        assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, null));
+        assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, null, exits::add));
     }
 
     /** Stratégie factice pilotée par β. */
@@ -125,7 +189,7 @@ class StrategyRunnerTest {
 
         @Override
         public double sellPressure(OpenPosition<PairTradingCalibration> position, DataContext history) {
-            return 0;
+            return position.calibration().beta() == 4.0 ? 0.9 : 0.1;
         }
     }
 
