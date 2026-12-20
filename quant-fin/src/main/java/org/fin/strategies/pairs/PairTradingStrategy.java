@@ -244,9 +244,33 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         return (distance - entryZScore) / (zStop - entryZScore);
     }
 
+    /**
+     * Pression de sortie : la position vise le retour du spread vers 0, la pression monte à mesure qu'il y revient.
+     * Avec u = z courant compté du côté de l'entrée (positif tant que le spread n'a pas recroisé 0) :
+     * 0 si u ≥ entryZScore, 1 − u / entryZScore entre les deux, 1 si u ≤ 0 (équilibre atteint ou dépassé).
+     * Le côté d'entrée se déduit du sens de la jambe hedge et de β (voir {@link #side}), sans relire l'historique d'entrée.
+     * L'écartement au-delà de l'entrée n'est pas une pression de sortie : la rupture est traitée par {@link #isStillValid}.
+     */
     @Override
     public double sellPressure(OpenPosition<PairTradingCalibration> position, DataContext history) {
-        return 0;
+        Objects.requireNonNull(position, "position must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        PairTradingCalibration calibration = position.calibration();
+        double z = lastZScore(calibration, history);
+        double pressure = sellPressure(z * entrySign(position.side(), calibration.beta()), entryZScore);
+        log.debug("{} sellPressureCompleted dependent={} hedge={} z={} pressure={}", LOG_TAG,
+                calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, pressure);
+        return pressure;
+    }
+
+    /** Signe du z à l'entrée : inverse de {@link #hedgeSide}, hedge LONG ⇔ β·z &gt; 0. */
+    static double entrySign(Side hedgeSide, double beta) {
+        return (hedgeSide == Side.LONG ? 1.0 : -1.0) * Math.signum(beta);
+    }
+
+    /** u = z compté du côté de l'entrée ; 1 − u / entrée, borné à [0, 1]. */
+    static double sellPressure(double zOnEntrySide, double entryZScore) {
+        return Math.max(0.0, Math.min(1.0, 1.0 - zOnEntrySide / entryZScore));
     }
 
     /**

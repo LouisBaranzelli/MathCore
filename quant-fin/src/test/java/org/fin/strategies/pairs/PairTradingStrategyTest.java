@@ -111,4 +111,20 @@ class PairTradingStrategyTest {
     void hedgeSideShouldRejectZeroDirection(double z, double beta) {
         assertThrows(IllegalStateException.class, () -> PairTradingStrategy.hedgeSide(z, beta));
     }
+
+    /** Inverse de hedgeSide : hedge LONG avec β &gt; 0 ⇔ entrée sur z &gt; 0. */
+    @ParameterizedTest(name = "hedge {0}, β = {1} -> signe {2}")
+    @CsvSource({"LONG, 1.5, 1.0", "SHORT, 1.5, -1.0", "LONG, -0.8, -1.0", "SHORT, -0.8, 1.0"})
+    @DisplayName("Retrouve le côté du z d'entrée à partir du sens du hedge et de β")
+    void entrySignShouldInvertHedgeSide(Side side, double beta, double expected) {
+        assertEquals(expected, PairTradingStrategy.entrySign(side, beta), 0.0);
+    }
+
+    /** Entrée à 2 : nulle tant que le spread reste au-delà, 1 dès l'équilibre atteint ou dépassé. */
+    @ParameterizedTest(name = "u = {0} -> {1}")
+    @CsvSource({"3.0, 0.0", "2.0, 0.0", "1.5, 0.25", "1.0, 0.5", "0.5, 0.75", "0.0, 1.0", "-0.7, 1.0"})
+    @DisplayName("Fait monter la pression de sortie quand le spread revient vers 0")
+    void sellPressureShouldRiseTowardEquilibrium(double zOnEntrySide, double expected) {
+        assertEquals(expected, PairTradingStrategy.sellPressure(zOnEntrySide, 2.0), 1e-12);
+    }
 }
