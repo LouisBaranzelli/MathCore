@@ -4,11 +4,11 @@ package org.data.yahoofinance;
 import org.common.FetcherUrl;
 import org.data.SavingException;
 import org.data.csv.DataSaver;
-import org.fin.definitions.LoadingException;
+import org.fin.loading.LoadingException;
 
-import org.fin.definitions.assets.Instrument;
-import org.fin.definitions.candles.Candle;
-import org.fin.definitions.history.DataLoader;
+import org.fin.instruments.Instrument;
+import org.fin.candles.Candle;
+import org.fin.loading.DataLoader;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.series.TimeTools;
