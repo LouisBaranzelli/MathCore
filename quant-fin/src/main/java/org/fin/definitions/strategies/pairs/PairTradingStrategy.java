@@ -3,13 +3,13 @@ package org.fin.definitions.strategies.pairs;
 import org.fin.definitions.assets.Instrument;
 import org.fin.definitions.assets.InstrumentService;
 import org.fin.definitions.history.DataContext;
+import org.fin.definitions.history.DataContextSplitter;
+import org.fin.definitions.history.TemporalSplit;
 import org.fin.definitions.strategies.Candidate;
 import org.fin.definitions.strategies.OpenPosition;
 import org.fin.definitions.strategies.Side;
 import org.fin.definitions.strategies.Strategy;
-import org.math.vector.SliceVector;
 import org.math.vector.Vector;
-import org.series.timeserie.DoubleTimeSerie;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +74,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * @param minHalfLivesInSample nombre minimal de demi-vies dans l'échantillon (T / demi-vie), > 0 : assez de cycles
      *                             observés pour croire au retour à la moyenne. Ne protège pas des faux positifs
      *                             (la demi-vie vient du même γ̂ que le test)
-     * @param controlShare         part finale de la fenêtre réservée au contrôle hors échantillon, dans ]0, 1[ ;
+     * @param controlShare         part finale de la durée du contexte réservée au contrôle hors échantillon, dans ]0, 1[ ;
      *                             la période d'estimation (le reste) est d'autant plus courte, donc moins puissante
      * @param pairReliability      filtres hors échantillon et stabilité, et score de {@code reliability()}
      */
@@ -122,17 +122,16 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                 .map(m -> new InstrumentPair(m.getKey(), m.getValue()))
                 .toList();
         log.trace("{} screenStart pairs={} timeFrames={}", LOG_TAG, instrumentPairs.size(), context.getTimeFrames().length);
+        TemporalSplit split = DataContextSplitter.split(context, controlShare);
         for (TimeFrame timeFrame : context.getTimeFrames()) {
             for (InstrumentPair instrumentPair : instrumentPairs) {
-                DoubleTimeSerie dependent = context.getCandleTimeSerie(instrumentPair.dependent(), timeFrame).getCloseTimeSerie();
-                DoubleTimeSerie hedge = context.getCandleTimeSerie(instrumentPair.hedge(), timeFrame).getCloseTimeSerie();
-                Vector y = dependent.toVector();
-                Vector x = hedge.toVector();
+                Vector y = closes(context, instrumentPair.dependent(), timeFrame);
+                Vector x = closes(context, instrumentPair.hedge(), timeFrame);
                 EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
                 if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
                     continue;
                 }
-                OptionalDouble reliability = reliability(y, x, engleGrangerResult);
+                OptionalDouble reliability = reliability(split, instrumentPair, timeFrame, engleGrangerResult);
                 if (reliability.isPresent()) {
                     PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd(),
                             reliability.getAsDouble());
@@ -166,18 +165,27 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     }
 
     /**
-     * Découpe la fenêtre en estimation puis contrôle (disjointes, dans l'ordre du temps) et délègue le score.
-     * Les séries du contexte étant alignées, un découpage par index est un découpage temporel.
+     * Réestime la relation sur la période d'estimation et la confronte à la période de contrôle, toutes deux
+     * issues de {@link DataContextSplitter} : aucune bougie de contrôle ne porte d'information en estimation,
+     * quelle que soit l'unité de temps. Vide si une période n'a aucune bougie complète.
      */
-    private OptionalDouble reliability(Vector y, Vector x, EngleGrangerResult full) {
-        int size = y.size();
-        int split = (int) Math.round(size * (1.0 - controlShare));
-        Vector yEstimation = new SliceVector(y, 0, split);
-        Vector xEstimation = new SliceVector(x, 0, split);
-        Vector yControl = new SliceVector(y, split, size);
-        Vector xControl = new SliceVector(x, split, size);
-        EngleGrangerResult estimation = engleGrangerTest.test(yEstimation, xEstimation, lagCriterion);
-        return pairReliability.evaluate(full, estimation, yControl, xControl);
+    private OptionalDouble reliability(TemporalSplit split, InstrumentPair pair, TimeFrame timeFrame, EngleGrangerResult full) {
+        try {
+            Vector yEstimation = closes(split.estimation(), pair.dependent(), timeFrame);
+            Vector xEstimation = closes(split.estimation(), pair.hedge(), timeFrame);
+            Vector yControl = closes(split.test(), pair.dependent(), timeFrame);
+            Vector xControl = closes(split.test(), pair.hedge(), timeFrame);
+            EngleGrangerResult estimation = engleGrangerTest.test(yEstimation, xEstimation, lagCriterion);
+            return pairReliability.evaluate(full, estimation, yControl, xControl);
+        } catch (IllegalStateException e) {
+            log.warn("{} pairRejected reason=emptySplitPeriod dependent={} hedge={} timeFrame={}",
+                    LOG_TAG, pair.dependent().getTicker(), pair.hedge().getTicker(), timeFrame);
+            return OptionalDouble.empty();
+        }
+    }
+
+    private static Vector closes(DataContext context, Instrument instrument, TimeFrame timeFrame) {
+        return context.getCandleTimeSerie(instrument, timeFrame).getCloseTimeSerie().toVector();
     }
 
     /**
