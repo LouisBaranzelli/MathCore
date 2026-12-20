@@ -71,7 +71,8 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      *                             beaucoup de paires : environ significance × nombre de tests faux positifs attendus
      * @param lagCriterion         critère de choix des retards de l'ADF sur le spread ; BIC est plus parcimonieux
      *                             (plus puissant), AIC garde plus de retards
-     * @param entryZScore          |z| minimal du spread pour entrer, en écarts-types, > 0 (utilisé par {@link #strength})
+     * @param entryZScore          |z| minimal du spread pour entrer, en écarts-types, &gt; 0 et &lt; zStop de
+     *                             {@code pairValidity} (utilisé par {@link #strength})
      * @param minHalfLivesInSample nombre minimal de demi-vies dans l'échantillon (T / demi-vie), > 0 : assez de cycles
      *                             observés pour croire au retour à la moyenne. Ne protège pas des faux positifs
      *                             (la demi-vie vient du même γ̂ que le test)
@@ -110,6 +111,10 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         if (pairValidity == null) {
             log.error("{} invalidArgument reason=nullPairValidity", LOG_TAG);
             throw new NullPointerException("pairValidity must not be null");
+        }
+        if (!(entryZScore < pairValidity.zStop())) {
+            log.error("{} invalidArgument reason=entryNotBelowStop entryZScore={} zStop={}", LOG_TAG, entryZScore, pairValidity.zStop());
+            throw new IllegalArgumentException("entryZScore must be below zStop");
         }
         this.significance = significance;
         this.lagCriterion = lagCriterion;
@@ -184,15 +189,59 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         }
     }
 
-    /** z < 0 (spread trop bas) : LONG dependent / short β·hedge ; z > 0 : l'inverse. À implémenter avec {@link #strength}. */
+    /**
+     * Sens de la position sur l'instrument du candidat, la jambe hedge (voir {@link PairCandidate#getInstrument}).
+     * On trade le retour du spread vers 0 : z &lt; 0, long spread (+1 dependent, −β hedge) ; z &gt; 0, short spread
+     * (−1 dependent, +β hedge). La jambe hedge est donc LONG si β·z &gt; 0, SHORT si β·z &lt; 0 : avec β &lt; 0,
+     * long spread veut dire long des deux jambes. La jambe dependent est LONG si z &lt; 0.
+     * À n'appeler que sur un signal ({@link #strength} &gt; 0).
+     *
+     * @throws IllegalStateException si z = 0 (aucun sens défini)
+     */
     @Override
     public Side side(PairTradingCalibration calibration, DataContext history) {
-        throw new UnsupportedOperationException("not implemented yet");
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        double z = lastZScore(calibration, history);
+        Side side = hedgeSide(z, calibration.beta());
+        log.debug("{} sideCompleted hedge={} z={} beta={} side={}", LOG_TAG, calibration.hedge().getTicker(), z,
+                calibration.beta(), side);
+        return side;
     }
 
+    /** LONG si β·z &gt; 0, SHORT si β·z &lt; 0. */
+    static Side hedgeSide(double z, double beta) {
+        double direction = Math.signum(beta * z);
+        if (direction == 0.0 || Double.isNaN(direction)) {
+            log.error("{} noSideDefined z={} beta={}", LOG_TAG, z, beta);
+            throw new IllegalStateException("no side defined when beta·z = 0");
+        }
+        return direction > 0 ? Side.LONG : Side.SHORT;
+    }
+
+    /**
+     * Force d'entrée à partir du |z| de la dernière bougie de {@code history} : 0 sous {@code entryZScore},
+     * puis linéaire jusqu'à 1 au zStop de {@link PairValidity}, 0 au-delà (relation jugée rompue).
+     * Mesure le gain potentiel du retour à 0, pas le risque de rupture (porté par la fiabilité et {@link #isStillValid}).
+     */
     @Override
     public double strength(PairTradingCalibration calibration, DataContext history) {
-        return 0;
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        Objects.requireNonNull(history, "history must not be null");
+        double z = lastZScore(calibration, history);
+        double strength = strength(z, entryZScore, pairValidity.zStop());
+        log.debug("{} strengthCompleted dependent={} hedge={} z={} strength={}", LOG_TAG,
+                calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, strength);
+        return strength;
+    }
+
+    /** (|z| − entrée) / (zStop − entrée) sur [entrée, zStop[, 0 ailleurs. */
+    static double strength(double z, double entryZScore, double zStop) {
+        double distance = Math.abs(z);
+        if (distance < entryZScore || distance >= zStop) {
+            return 0.0;
+        }
+        return (distance - entryZScore) / (zStop - entryZScore);
     }
 
     @Override
@@ -218,6 +267,13 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                     LOG_TAG, pair.dependent().getTicker(), pair.hedge().getTicker(), timeFrame);
             return OptionalDouble.empty();
         }
+    }
+
+    /** z-score du spread à la dernière bougie de {@code history}. */
+    private static double lastZScore(PairTradingCalibration calibration, DataContext history) {
+        Vector y = closes(history, calibration.dependent(), calibration.timeFrame());
+        Vector x = closes(history, calibration.hedge(), calibration.timeFrame());
+        return calibration.zScore(y.getValue(y.size() - 1), x.getValue(x.size() - 1));
     }
 
     private static Vector closes(DataContext context, Instrument instrument, TimeFrame timeFrame) {
