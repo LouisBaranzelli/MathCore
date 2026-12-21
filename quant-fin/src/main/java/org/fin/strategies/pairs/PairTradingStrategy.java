@@ -228,6 +228,11 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     public double strength(PairTradingCalibration calibration, DataContext history) {
         Objects.requireNonNull(calibration, "calibration must not be null");
         Objects.requireNonNull(history, "history must not be null");
+        if (!pairValidity.hasTimeToEnter(calibration, candlesSinceCalibration(calibration, history))) {
+            log.debug("{} strengthCompleted dependent={} hedge={} strength=0 reason=calibrationTooOld", LOG_TAG,
+                    calibration.dependent().getTicker(), calibration.hedge().getTicker());
+            return 0.0;
+        }
         double z = lastZScore(calibration, history);
         double strength = strength(z, entryZScore, pairValidity.zStop());
         log.debug("{} strengthCompleted dependent={} hedge={} z={} strength={}", LOG_TAG,
@@ -290,6 +295,31 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
             log.warn("{} pairRejected reason=emptySplitPeriod dependent={} hedge={} timeFrame={}",
                     LOG_TAG, pair.dependent().getTicker(), pair.hedge().getTicker(), timeFrame);
             return OptionalDouble.empty();
+        }
+    }
+
+    /**
+     * Partie de {@code history} postérieure à la calibration ; {@code history} entier s'il commence après
+     * (l'âge est alors sous-estimé). Suppose {@code at} &lt; fin de {@code history}.
+     */
+    private static DataContext afterCalibration(PairTradingCalibration calibration, DataContext history) {
+        if (calibration.at() > history.getStart()) {
+            return DataContextSplitter.split(history, calibration.at()).test();
+        }
+        log.warn("{} historyStartsAfterCalibration at={} start={}", LOG_TAG, calibration.at(), history.getStart());
+        return history;
+    }
+
+    /** Bougies complètes de l'unité de temps de la calibration écoulées depuis {@code at}. */
+    private static int candlesSinceCalibration(PairTradingCalibration calibration, DataContext history) {
+        if (calibration.at() >= history.getEnd()) {
+            return 0;
+        }
+        try {
+            return afterCalibration(calibration, history)
+                    .getCandleTimeSerie(calibration.dependent(), calibration.timeFrame()).size();
+        } catch (IllegalStateException e) {
+            return 0;
         }
     }
 

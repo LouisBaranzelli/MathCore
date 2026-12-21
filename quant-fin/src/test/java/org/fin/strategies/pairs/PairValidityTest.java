@@ -13,6 +13,7 @@ import org.series.timeserie.TimeFrame;
 
 import java.util.Arrays;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -92,11 +93,26 @@ class PairValidityTest {
         assertThrows(IllegalArgumentException.class, () -> validity.isValid(calibration, y(0.5, 0.2), x(1)));
     }
 
-    @ParameterizedTest(name = "zStop={0}, maxAge={1}, maxDrift={2}, minDrift={3}")
-    @CsvSource({"0, 10, 1, 2", "4, -1, 1, 2", "4, 10, NaN, 2", "4, 10, 1, Infinity"})
-    @DisplayName("Rejette un paramètre non strictement positif ou non fini")
-    void shouldRejectInvalidParameters(double zStop, double maxAge, double maxDrift, double minDrift) {
-        assertThrows(IllegalArgumentException.class, () -> new PairValidity(zStop, maxAge, maxDrift, minDrift));
+    @ParameterizedTest(name = "zStop={0}, maxAge={1}, maxDrift={2}, minDrift={3}, minRemaining={4}")
+    @CsvSource({"0, 10, 1, 2, 2", "4, -1, 1, 2, 2", "4, 10, NaN, 2, 2", "4, 10, 1, Infinity, 2", "4, 10, 1, 2, 0",
+            "4, 10, 1, 2, 10"})
+    @DisplayName("Rejette un paramètre non strictement positif, non fini, ou une durée restante ≥ âge maximal")
+    void shouldRejectInvalidParameters(double zStop, double maxAge, double maxDrift, double minDrift, double minRemaining) {
+        assertThrows(IllegalArgumentException.class, () -> new PairValidity(zStop, maxAge, maxDrift, minDrift, minRemaining));
+    }
+
+    /** Demi-vie 5, âge maximal 10 demi-vies (50 bougies), 2 demi-vies restantes exigées : entrée possible jusqu'à 40 bougies. */
+    @ParameterizedTest(name = "{0} bougies -> {1}")
+    @CsvSource({"0, true", "40, true", "41, false", "60, false"})
+    @DisplayName("N'autorise l'entrée que s'il reste au moins 2 demi-vies avant péremption")
+    void hasTimeToEnterShouldKeepMinimalRemainingLife(int candles, boolean expected) {
+        assertEquals(expected, validity.hasTimeToEnter(calibration, candles));
+    }
+
+    @Test
+    @DisplayName("Rejette un nombre de bougies négatif")
+    void hasTimeToEnterShouldRejectNegativeCandles() {
+        assertThrows(IllegalArgumentException.class, () -> validity.hasTimeToEnter(calibration, -1));
     }
 
     private static Vector y(double... spread) {
