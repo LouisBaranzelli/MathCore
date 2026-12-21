@@ -4,12 +4,14 @@ import org.fin.context.DataContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
  * Exécute une stratégie sur un {@link StrategyBook} à l'instant courant d'un contexte.
- * Ne fait ni screen (responsabilité de l'appelant, coûteux) ni dimensionnement : il émet des décisions
+ * {@link #screen} et {@link #execute} sont séparés : le screen est coûteux (un test par paire) et tourne à un rythme
+ * choisi par l'appelant (ex. hebdomadaire), {@code execute} à chaque bougie. Pas de dimensionnement : il émet des décisions
  * vers un consommateur (backtest : simulateur de fills qui ouvre la position dans le carnet ; live : broker, notification).
  * <p>
  * Un pas, sorties d'abord :
@@ -60,6 +62,37 @@ public final class StrategyRunner<C extends Calibration> {
         this.exitThreshold = exitThreshold;
         this.onEntry = onEntry;
         this.onExit = onExit;
+    }
+
+    /**
+     * Ajoute au carnet les candidats du screen de la stratégie (voir {@link StrategyBook#addCandidate} : remplace un
+     * candidat de même clé, ignore une relation déjà en position).
+     *
+     * @return nombre de candidats ajoutés ou remplacés
+     */
+    public int screen(StrategyBook<C> book, DataContext context) {
+        return screen(book, context, candidate -> { });
+    }
+
+    /**
+     * Comme {@link #screen(StrategyBook, DataContext)}, et notifie {@code onCandidate} pour chaque candidat ajouté
+     * ou remplacé (ex. alerte « nouvelle paire »).
+     */
+    public int screen(StrategyBook<C> book, DataContext context, Consumer<Candidate<C>> onCandidate) {
+        Objects.requireNonNull(book, "book must not be null");
+        Objects.requireNonNull(context, "context must not be null");
+        Objects.requireNonNull(onCandidate, "onCandidate must not be null");
+        log.trace("{} screenStart at={}", LOG_TAG, context.getCurrentTimestamp());
+        List<Candidate<C>> screened = strategy.screen(context);
+        int added = 0;
+        for (Candidate<C> candidate : screened) {
+            if (book.addCandidate(candidate)) {
+                onCandidate.accept(candidate);
+                added++;
+            }
+        }
+        log.info("{} screenCompleted screened={} added={}", LOG_TAG, screened.size(), added);
+        return added;
     }
 
     /** Un pas de la stratégie à l'instant courant de {@code context}. */

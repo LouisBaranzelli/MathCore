@@ -165,11 +165,51 @@ class StrategyRunnerTest {
         assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, null, exits::add));
     }
 
+    /** Le screen factice renvoie VIX/DXY et DXY/VIX. */
+    @Test
+    @DisplayName("Ajoute au carnet les candidats du screen")
+    void screenShouldAddCandidatesToBook() {
+        int added = runner.screen(book, new FixedTimeContext());
+
+        assertEquals(2, added);
+        assertEquals(2, book.getCandidates().size());
+    }
+
+    @Test
+    @DisplayName("Notifie chaque candidat ajouté")
+    void screenShouldNotifyAddedCandidates() {
+        List<Candidate<PairTradingCalibration>> notified = new ArrayList<>();
+
+        runner.screen(book, new FixedTimeContext(), notified::add);
+
+        assertEquals(book.getCandidates(), notified);
+    }
+
+    /** VIX/DXY est déjà en position : son candidat est ignoré et non notifié. */
+    @Test
+    @DisplayName("Ne notifie pas un candidat ignoré car déjà en position")
+    void screenShouldSkipRelationAlreadyInPosition() {
+        book.open(position(2.0));
+        List<Candidate<PairTradingCalibration>> notified = new ArrayList<>();
+
+        int added = runner.screen(book, new FixedTimeContext(), notified::add);
+
+        assertEquals(1, added);
+        assertEquals(1, notified.size());
+        assertEquals(Indicator.DXY, notified.get(0).getCalibration().dependent());
+    }
+
+    @Test
+    @DisplayName("Rejette un consommateur de candidats nul")
+    void screenShouldRejectNullConsumer() {
+        assertThrows(NullPointerException.class, () -> runner.screen(book, new FixedTimeContext(), null));
+    }
+
     /** Stratégie factice pilotée par β. */
     private static final class FakeStrategy implements Strategy<PairTradingCalibration> {
         @Override
         public List<Candidate<PairTradingCalibration>> screen(DataContext history) {
-            return List.of();
+            return List.of(candidate(Indicator.VIX, Indicator.DXY, 2.0), candidate(Indicator.DXY, Indicator.VIX, 3.0));
         }
 
         @Override
