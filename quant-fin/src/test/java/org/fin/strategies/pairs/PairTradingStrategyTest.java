@@ -94,30 +94,27 @@ class PairTradingStrategyTest {
         assertEquals(expected, PairTradingStrategy.strength(z, 2.0, 4.0), 1e-12);
     }
 
-    /**
-     * Jambe hedge : z &gt; 0 → short spread → +β hedge ; z &lt; 0 → long spread → −β hedge.
-     * Avec β &lt; 0, le sens s'inverse (long spread = long des deux jambes).
-     */
-    @ParameterizedTest(name = "z = {0}, β = {1} -> {2}")
-    @CsvSource({"2.5, 1.5, LONG", "-2.5, 1.5, SHORT", "2.5, -0.8, SHORT", "-2.5, -0.8, LONG"})
-    @DisplayName("Déduit le sens de la jambe hedge du signe de β·z")
-    void hedgeSideShouldFollowSignOfBetaTimesZ(double z, double beta, Side expected) {
-        assertEquals(expected, PairTradingStrategy.hedgeSide(z, beta));
+    /** On parie sur le retour vers 0 : spread trop bas → LONG spread, trop haut → SHORT spread. */
+    @ParameterizedTest(name = "z = {0} -> {1}")
+    @CsvSource({"-2.5, LONG", "2.5, SHORT", "-0.1, LONG"})
+    @DisplayName("Déduit le sens du spread du signe de z")
+    void directionShouldFollowSignOfZ(double z, Side expected) {
+        assertEquals(expected, PairTradingStrategy.direction(z));
     }
 
-    @ParameterizedTest(name = "z = {0}, β = {1}")
-    @CsvSource({"0.0, 1.5", "2.5, 0.0"})
-    @DisplayName("Refuse de choisir un sens quand β·z = 0")
-    void hedgeSideShouldRejectZeroDirection(double z, double beta) {
-        assertThrows(IllegalStateException.class, () -> PairTradingStrategy.hedgeSide(z, beta));
+    @ParameterizedTest(name = "z = {0}")
+    @ValueSource(doubles = {0.0, Double.NaN})
+    @DisplayName("Refuse de choisir un sens quand z = 0 ou n'est pas défini")
+    void directionShouldRejectUndefinedZ(double z) {
+        assertThrows(IllegalStateException.class, () -> PairTradingStrategy.direction(z));
     }
 
-    /** Inverse de hedgeSide : hedge LONG avec β &gt; 0 ⇔ entrée sur z &gt; 0. */
-    @ParameterizedTest(name = "hedge {0}, β = {1} -> signe {2}")
-    @CsvSource({"LONG, 1.5, 1.0", "SHORT, 1.5, -1.0", "LONG, -0.8, -1.0", "SHORT, -0.8, 1.0"})
-    @DisplayName("Retrouve le côté du z d'entrée à partir du sens du hedge et de β")
-    void entrySignShouldInvertHedgeSide(Side side, double beta, double expected) {
-        assertEquals(expected, PairTradingStrategy.entrySign(side, beta), 0.0);
+    /** LONG spread est entré sur z &lt; 0 : compter z du côté de l'entrée revient à le changer de signe. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"LONG, -1.0", "SHORT, 1.0"})
+    @DisplayName("Retrouve le signe du z d'entrée à partir du sens de la position")
+    void entrySignShouldFollowDirection(Side direction, double expected) {
+        assertEquals(expected, PairTradingStrategy.entrySign(direction), 0.0);
     }
 
     /** Entrée à 2 : nulle tant que le spread reste au-delà, 1 dès l'équilibre atteint ou dépassé. */

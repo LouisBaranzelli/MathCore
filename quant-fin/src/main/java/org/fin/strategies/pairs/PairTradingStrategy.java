@@ -190,11 +190,9 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     }
 
     /**
-     * Sens de la position sur l'instrument du candidat, la jambe hedge (voir {@link PairCandidate#getInstrument}).
-     * On trade le retour du spread vers 0 : z &lt; 0, long spread (+1 dependent, −β hedge) ; z &gt; 0, short spread
-     * (−1 dependent, +β hedge). La jambe hedge est donc LONG si β·z &gt; 0, SHORT si β·z &lt; 0 : avec β &lt; 0,
-     * long spread veut dire long des deux jambes. La jambe dependent est LONG si z &lt; 0.
-     * À n'appeler que sur un signal ({@link #strength} &gt; 0).
+     * Sens du spread à prendre : on parie sur son retour vers 0. z &lt; 0 (spread trop bas) : LONG spread
+     * (+1 dependent, −β hedge) ; z &gt; 0 : SHORT spread. Les jambes s'en déduisent par
+     * {@link PairTradingCalibration#legs}. À n'appeler que sur un signal ({@link #strength} &gt; 0).
      *
      * @throws IllegalStateException si z = 0 (aucun sens défini)
      */
@@ -203,20 +201,19 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         Objects.requireNonNull(calibration, "calibration must not be null");
         Objects.requireNonNull(history, "history must not be null");
         double z = lastZScore(calibration, history);
-        Side side = hedgeSide(z, calibration.beta());
-        log.debug("{} sideCompleted hedge={} z={} beta={} side={}", LOG_TAG, calibration.hedge().getTicker(), z,
-                calibration.beta(), side);
-        return side;
+        Side direction = direction(z);
+        log.debug("{} sideCompleted dependent={} hedge={} z={} direction={}", LOG_TAG,
+                calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, direction);
+        return direction;
     }
 
-    /** LONG si β·z &gt; 0, SHORT si β·z &lt; 0. */
-    static Side hedgeSide(double z, double beta) {
-        double direction = Math.signum(beta * z);
-        if (direction == 0.0 || Double.isNaN(direction)) {
-            log.error("{} noSideDefined z={} beta={}", LOG_TAG, z, beta);
-            throw new IllegalStateException("no side defined when beta·z = 0");
+    /** LONG spread si z &lt; 0, SHORT spread si z &gt; 0. */
+    static Side direction(double z) {
+        if (!(z < 0 || z > 0)) {
+            log.error("{} noDirectionDefined z={}", LOG_TAG, z);
+            throw new IllegalStateException("no direction defined when z = 0");
         }
-        return direction > 0 ? Side.LONG : Side.SHORT;
+        return z < 0 ? Side.LONG : Side.SHORT;
     }
 
     /**
@@ -253,7 +250,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * Pression de sortie : la position vise le retour du spread vers 0, la pression monte à mesure qu'il y revient.
      * Avec u = z courant compté du côté de l'entrée (positif tant que le spread n'a pas recroisé 0) :
      * 0 si u ≥ entryZScore, 1 − u / entryZScore entre les deux, 1 si u ≤ 0 (équilibre atteint ou dépassé).
-     * Le côté d'entrée se déduit du sens de la jambe hedge et de β (voir {@link #side}), sans relire l'historique d'entrée.
+     * Le côté d'entrée est le sens de la position : LONG spread ⇔ entrée sur z &lt; 0.
      * L'écartement au-delà de l'entrée n'est pas une pression de sortie : la rupture est traitée par {@link #isStillValid}.
      */
     @Override
@@ -262,15 +259,15 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         Objects.requireNonNull(history, "history must not be null");
         PairTradingCalibration calibration = position.calibration();
         double z = lastZScore(calibration, history);
-        double pressure = sellPressure(z * entrySign(position.side(), calibration.beta()), entryZScore);
+        double pressure = sellPressure(z * entrySign(position.direction()), entryZScore);
         log.debug("{} sellPressureCompleted dependent={} hedge={} z={} pressure={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, pressure);
         return pressure;
     }
 
-    /** Signe du z à l'entrée : inverse de {@link #hedgeSide}, hedge LONG ⇔ β·z &gt; 0. */
-    static double entrySign(Side hedgeSide, double beta) {
-        return (hedgeSide == Side.LONG ? 1.0 : -1.0) * Math.signum(beta);
+    /** Signe du z à l'entrée : −1 pour LONG spread (entré sur z &lt; 0), +1 pour SHORT spread. */
+    static double entrySign(Side direction) {
+        return direction == Side.LONG ? -1.0 : 1.0;
     }
 
     /** u = z compté du côté de l'entrée ; 1 − u / entrée, borné à [0, 1]. */

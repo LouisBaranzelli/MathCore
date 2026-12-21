@@ -3,12 +3,17 @@ package org.fin.strategies.pairs;
 import org.fin.instruments.Instrument;
 import org.fin.spread.HedgeSpread;
 import org.fin.strategies.Calibration;
+import org.fin.strategies.Leg;
+import org.fin.strategies.Side;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
+import java.util.Objects;
+
 /**
- * Relation de cointégration entre deux jambes, en prix bruts, figée à l'entrée en position.
+ * Relation de cointégration entre deux jambes, en prix bruts, figée au screen.
  * Spread : s = P(dependent) − alpha − beta·P(hedge), voir {@link HedgeSpread}.
  *
  * @param dependent   jambe y, celle qu'on achète sur un signal LONG
@@ -70,6 +75,21 @@ public record PairTradingCalibration(Instrument dependent,
     @Override
     public PairKey key() {
         return new PairKey(dependent, hedge, timeFrame);
+    }
+
+    /**
+     * Jambes du spread s = y − α − β·x. LONG spread : +1 dependent et −β hedge (hedge SHORT si β &gt; 0, LONG si β &lt; 0,
+     * poids |β|) ; SHORT spread : l'inverse. Sans jambe hedge si β = 0.
+     */
+    @Override
+    public List<Leg> legs(Side direction) {
+        Objects.requireNonNull(direction, "direction must not be null");
+        Side opposite = direction == Side.LONG ? Side.SHORT : Side.LONG;
+        Leg dependentLeg = new Leg(dependent, direction, 1.0);
+        if (beta == 0.0) {
+            return List.of(dependentLeg);
+        }
+        return List.of(dependentLeg, new Leg(hedge, beta > 0 ? opposite : direction, Math.abs(beta)));
     }
 
     /** Spread pour deux prix observés au même instant. */

@@ -1,5 +1,7 @@
 package org.fin.strategies;
 
+import java.util.List;
+
 import org.series.timeserie.TimeFrame;
 
 /**
@@ -19,4 +21,10 @@ public interface Calibration {
      * (au sens de {@code equals}) décrivent la même relation, recalibrée ou non. Sert de clé dans {@link StrategyBook}.
      */
     Object key();
+
+    /**
+     * Jambes à traiter pour prendre la relation dans le sens {@code direction}, avec leurs poids relatifs.
+     * Ex. paire, LONG spread : +1 dependent et −β hedge.
+     */
+    List<Leg> legs(Side direction);
 }

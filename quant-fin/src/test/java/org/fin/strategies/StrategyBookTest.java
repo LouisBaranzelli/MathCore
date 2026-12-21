@@ -37,7 +37,7 @@ class StrategyBookTest {
     }
 
     private static OpenPosition<PairTradingCalibration> position(PairTradingCalibration calibration) {
-        return new OpenPosition<>("p1", "pairs", Side.LONG, Candle.randomCandle(0L), 0L, calibration);
+        return new OpenPosition<>("p1", "pairs", Side.LONG, List.of(new FilledLeg(Indicator.VIX, Side.LONG, 1.0, Candle.randomCandle(0L))), 0L, calibration);
     }
 
     @Test
