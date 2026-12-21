@@ -2,12 +2,17 @@ package org.fin.strategies.pairs;
 
 import org.fin.instruments.Indicator;
 import org.fin.instruments.Instrument;
+import org.fin.strategies.Leg;
+import org.fin.strategies.Side;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.series.timeserie.TimeFrame;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -115,5 +120,27 @@ class PairTradingCalibrationTest {
     @DisplayName("Accepte les bornes 0 et 1 de la fiabilité")
     void constructorShouldAcceptReliabilityBounds(double reliability) {
         assertEquals(reliability, calibration(1.0, 10.0, reliability).reliability(), EPSILON);
+    }
+
+    /** LONG spread = +1 y − β x : avec β &gt; 0 le hedge est vendu, avec β &lt; 0 il est acheté (long des deux jambes). */
+    @ParameterizedTest(name = "{0} spread, β = {1} -> dependent {2}, hedge {3} ×{4}")
+    @CsvSource({"LONG, 2.0, LONG, SHORT, 2.0", "SHORT, 2.0, SHORT, LONG, 2.0",
+            "LONG, -0.5, LONG, LONG, 0.5", "SHORT, -0.5, SHORT, SHORT, 0.5"})
+    @DisplayName("Traduit le sens du spread en jambes pondérées")
+    void legsShouldFollowSpreadDirectionAndBetaSign(Side direction, double beta, Side dependentSide, Side hedgeSide, double hedgeWeight) {
+        PairTradingCalibration calibration =
+                new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 10.0, ESTIMATED_AT, 0.8);
+
+        assertEquals(List.of(new Leg(dependent, dependentSide, 1.0), new Leg(hedge, hedgeSide, hedgeWeight)),
+                calibration.legs(direction));
+    }
+
+    @Test
+    @DisplayName("N'a pas de jambe hedge quand β = 0")
+    void legsShouldOmitHedgeWhenBetaIsZero() {
+        PairTradingCalibration calibration =
+                new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, 0.0, 1.0, 10.0, ESTIMATED_AT, 0.8);
+
+        assertEquals(List.of(new Leg(dependent, Side.LONG, 1.0)), calibration.legs(Side.LONG));
     }
 }

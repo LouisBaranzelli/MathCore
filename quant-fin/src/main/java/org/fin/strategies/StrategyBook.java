@@ -74,7 +74,7 @@ public final class StrategyBook<C extends Calibration> {
         }
         candidates.remove(key);
         openPositions.put(key, position);
-        log.info("{} positionOpened key={} side={}", LOG_TAG, key, position.side());
+        log.info("{} positionOpened key={} direction={}", LOG_TAG, key, position.direction());
     }
 
     /**

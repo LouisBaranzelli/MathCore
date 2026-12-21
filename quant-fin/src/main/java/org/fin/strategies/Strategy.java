@@ -16,7 +16,10 @@ public interface Strategy<C extends Calibration> {
     /** Vrai si la relation décrite par {@code calibration} tient toujours (pas de rupture structurelle). */
     boolean isStillValid(C calibration, DataContext history);
 
-    /** Côté d'entrée à cet instant, selon la position courante de la relation (ex. signe du z-score du spread). */
+    /**
+     * Sens de la relation à prendre à cet instant (ex. paire : LONG spread si z &lt; 0). Les instruments et leurs sens
+     * s'en déduisent par {@link Calibration#legs}.
+     */
     Side side(C calibration, DataContext history);
 
     /** Force d'entrée à cet instant, score de 0 à 1 (ex. dérivé du |z-score|). Pas une probabilité. */

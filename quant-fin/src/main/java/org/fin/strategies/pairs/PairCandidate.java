@@ -1,6 +1,5 @@
 package org.fin.strategies.pairs;
 
-import org.fin.instruments.Instrument;
 import org.fin.strategies.Candidate;
 
 /** Paire cointégrée retenue par {@link PairTradingStrategy#screen}. */
@@ -22,10 +21,5 @@ public class PairCandidate implements Candidate<PairTradingCalibration> {
     @Override
     public long at() {
         return at;
-    }
-
-    @Override
-    public Instrument getInstrument() {
-        return pairTradingCalibration.hedge();
     }
 }

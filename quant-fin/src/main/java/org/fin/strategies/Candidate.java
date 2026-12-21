@@ -1,6 +1,5 @@
 package org.fin.strategies;
 
-import org.fin.instruments.Instrument;
 import org.series.timeserie.TimeFrame;
 
 /**
@@ -13,8 +12,6 @@ public interface Candidate<C extends Calibration> {
 
     /** Instant de sélection, en secondes epoch (même horloge que {@code DataContext}). */
     long at();
-
-    Instrument getInstrument();
 
     /** Identité de la relation candidate, voir {@link Calibration#key()}. */
     default Object key() {

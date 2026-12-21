@@ -79,8 +79,8 @@ public final class StrategyRunner<C extends Calibration> {
             }
             double strength = strategy.strength(candidate.getCalibration(), context);
             if (strength >= entryThreshold) {
-                Side side = strategy.side(candidate.getCalibration(), context);
-                onEntry.accept(new EntryDecision<>(candidate, side, strength, context.getCurrentTimestamp()));
+                Side direction = strategy.side(candidate.getCalibration(), context);
+                onEntry.accept(new EntryDecision<>(candidate, direction, strength, context.getCurrentTimestamp()));
                 entries++;
             }
         }

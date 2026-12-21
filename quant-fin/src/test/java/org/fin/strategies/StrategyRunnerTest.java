@@ -112,7 +112,7 @@ class StrategyRunnerTest {
     }
 
     private static OpenPosition<PairTradingCalibration> position(double beta) {
-        return new OpenPosition<>("p1", "pairs", Side.LONG, Candle.randomCandle(0L), 0L, candidate(Indicator.VIX, Indicator.DXY, beta).getCalibration());
+        return new OpenPosition<>("p1", "pairs", Side.LONG, List.of(new FilledLeg(Indicator.VIX, Side.LONG, 1.0, Candle.randomCandle(0L)), new FilledLeg(Indicator.DXY, Side.SHORT, 2.0, Candle.randomCandle(0L))), 0L, candidate(Indicator.VIX, Indicator.DXY, beta).getCalibration());
     }
 
     @Test

@@ -1,21 +1,45 @@
 package org.fin.strategies;
 
-import org.fin.candles.Candle;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+import java.util.Objects;
 
 /**
- * Position ouverte, avec la calibration figée à l'entrée.
+ * Position ouverte sur une relation, avec ses jambes exécutées et la calibration figée au screen.
+ * Une stratégie à un seul instrument a une seule jambe. Les jambes doivent correspondre, en instruments et en sens,
+ * à {@code calibration.legs(direction)} : une position ne peut pas contredire sa propre direction.
  *
- * @param id         identifiant unique de la position
- * @param strategyId identifiant de la stratégie qui l'a ouverte
- * @param side       sens de la position
- * @param purchase   bougie d'achat
- * @param entryTime  instant d'entrée, en secondes epoch
- * @param calibration calibration au moment de l'entrée
+ * @param id          identifiant unique de la position
+ * @param strategyId  identifiant de la stratégie qui l'a ouverte
+ * @param direction   sens de la relation (ex. paire : LONG spread ou SHORT spread), voir {@link Strategy#side}
+ * @param legs        jambes exécutées, au moins une, cohérentes avec {@code calibration.legs(direction)}
+ * @param entryTime   instant d'entrée, en secondes epoch
+ * @param calibration calibration de la relation
  */
 public record OpenPosition<C extends Calibration>(String id,
                                                   String strategyId,
-                                                  Side side,
-                                                  Candle purchase,
+                                                  Side direction,
+                                                  List<FilledLeg> legs,
                                                   long entryTime,
                                                   C calibration) {
+
+    public OpenPosition {
+        Objects.requireNonNull(direction, "direction must not be null");
+        Objects.requireNonNull(calibration, "calibration must not be null");
+        legs = List.copyOf(Objects.requireNonNull(legs, "legs must not be null"));
+        if (legs.isEmpty()) {
+            LoggerFactory.getLogger(OpenPosition.class).error("[OPEN POSITION] invalidArgument reason=noLeg");
+            throw new IllegalArgumentException("a position needs at least one leg");
+        }
+        List<Leg> expected = calibration.legs(direction);
+        List<String> expectedSides = expected.stream().map(leg -> leg.instrument().getTicker() + ":" + leg.side()).sorted().toList();
+        List<String> actualSides = legs.stream().map(leg -> leg.instrument().getTicker() + ":" + leg.side()).sorted().toList();
+        if (!expectedSides.equals(actualSides)) {
+            LoggerFactory.getLogger(OpenPosition.class).error(
+                    "[OPEN POSITION] invalidArgument reason=legsInconsistentWithDirection direction={} expected={} actual={}",
+                    direction, expectedSides, actualSides);
+            throw new IllegalArgumentException("legs do not match calibration.legs(direction)");
+        }
+    }
 }
