@@ -1,12 +1,20 @@
 package org.fin.strategies.pairs;
 
+import org.fin.candles.CandleTimeSerie;
+import org.fin.context.DataContext;
+import org.fin.instruments.Indicator;
+import org.fin.instruments.Instrument;
 import org.fin.strategies.Side;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.series.timeserie.TimeFrame;
 import org.statistics.modelselection.InformationCriterion;
+
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,10 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @DisplayName("Stratégie de pairs trading")
 class PairTradingStrategyTest {
 
+    private static final List<Instrument> UNIVERSE = List.of(Indicator.VIX, Indicator.DXY);
+
+
     @Test
     @DisplayName("Accepte les paramètres par défaut")
     void shouldBuildWithDefaults() {
-        assertDoesNotThrow(() -> new PairTradingStrategy());
+        assertDoesNotThrow(() -> new PairTradingStrategy(UNIVERSE));
     }
 
     @ParameterizedTest(name = "significance = {0}")
@@ -30,13 +41,13 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un seuil hors de ]0, 1[")
     void shouldRejectInvalidSignificance(double significance) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(significance, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, significance, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @Test
     @DisplayName("Rejette un critère de retards nul")
     void shouldRejectNullCriterion() {
-        assertThrows(NullPointerException.class, () -> new PairTradingStrategy(0.05, null, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
+        assertThrows(NullPointerException.class, () -> new PairTradingStrategy(UNIVERSE, 0.05, null, 2.0, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @ParameterizedTest(name = "controlShare = {0}")
@@ -44,14 +55,14 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette une part de contrôle hors de ]0, 1[")
     void shouldRejectInvalidControlShare(double controlShare) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, controlShare, new PairReliability(), new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, 2.0, 20.0, controlShare, new PairReliability(), new PairValidity()));
     }
 
     @Test
     @DisplayName("Rejette une fiabilité nulle")
     void shouldRejectNullPairReliability() {
         assertThrows(NullPointerException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, null, new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, null, new PairValidity()));
     }
 
     @ParameterizedTest(name = "entryZScore = {0}")
@@ -59,7 +70,7 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un z d'entrée nul, négatif ou non fini")
     void shouldRejectInvalidEntryZScore(double entryZScore) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @ParameterizedTest(name = "minHalfLivesInSample = {0}")
@@ -67,14 +78,14 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un nombre minimal de demi-vies nul, négatif ou non fini")
     void shouldRejectInvalidMinHalfLives(double minHalfLivesInSample) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, minHalfLivesInSample, 0.30, new PairReliability(), new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, 2.0, minHalfLivesInSample, 0.30, new PairReliability(), new PairValidity()));
     }
 
     @Test
     @DisplayName("Rejette des règles de validité nulles")
     void shouldRejectNullPairValidity() {
         assertThrows(NullPointerException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), null));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, 2.0, 20.0, 0.30, new PairReliability(), null));
     }
 
     @ParameterizedTest(name = "entrée = {0}")
@@ -82,7 +93,7 @@ class PairTradingStrategyTest {
     @DisplayName("Rejette un seuil d'entrée qui n'est pas sous zStop")
     void shouldRejectEntryNotBelowZStop(double entryZScore) {
         assertThrows(IllegalArgumentException.class,
-                () -> new PairTradingStrategy(0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
+                () -> new PairTradingStrategy(UNIVERSE, 0.05, InformationCriterion.BIC, entryZScore, 20.0, 0.30, new PairReliability(), new PairValidity()));
     }
 
     /** Entrée 2, zStop 4 : 0 sous 2, linéaire de 0 à 1 entre 2 et 4, 0 dès 4 (rupture). Symétrique en z. */
@@ -126,5 +137,73 @@ class PairTradingStrategyTest {
     @DisplayName("Fait monter la pression de sortie quand le spread revient vers 0")
     void sellPressureShouldRiseTowardEquilibrium(double zOnEntrySide, double expected) {
         assertEquals(expected, PairTradingStrategy.sellPressure(zOnEntrySide, 2.0), 1e-12);
+    }
+
+    /** Les doublons sont retirés avant de compter. */
+    @Test
+    @DisplayName("Rejette un univers de moins de deux instruments distincts")
+    void shouldRejectTooSmallUniverse() {
+        assertThrows(IllegalArgumentException.class, () -> new PairTradingStrategy(List.of(Indicator.VIX, Indicator.VIX)));
+    }
+
+    @Test
+    @DisplayName("Rejette un univers nul")
+    void shouldRejectNullUniverse() {
+        assertThrows(NullPointerException.class, () -> new PairTradingStrategy(null));
+    }
+
+    @Test
+    @DisplayName("Garde l'univers sans doublon")
+    void shouldKeepDistinctUniverse() {
+        PairTradingStrategy strategy = new PairTradingStrategy(List.of(Indicator.VIX, Indicator.DXY, Indicator.VIX));
+
+        assertEquals(List.of(Indicator.VIX, Indicator.DXY), strategy.universe());
+    }
+
+    /** Le contexte ne contient que VIX : DXY, membre de l'univers, manque. */
+    @Test
+    @DisplayName("Rejette un contexte auquel manque un instrument de l'univers")
+    void screenShouldRejectContextMissingUniverseInstrument() {
+        PairTradingStrategy strategy = new PairTradingStrategy(UNIVERSE);
+
+        assertThrows(IllegalArgumentException.class, () -> strategy.screen(new InstrumentsOnlyContext(Set.of(Indicator.VIX))));
+    }
+
+    /** Contexte réduit à sa liste d'instruments. */
+    private record InstrumentsOnlyContext(Set<Instrument> instruments) implements DataContext {
+        @Override
+        public CandleTimeSerie getCandleTimeSerie(Instrument instrument, TimeFrame timeFrame) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public long getCurrentTimestamp() {
+            return 0L;
+        }
+
+        @Override
+        public Set<Instrument> getInstruments() {
+            return instruments;
+        }
+
+        @Override
+        public double getPercentLoaded() {
+            return 1.0;
+        }
+
+        @Override
+        public TimeFrame[] getTimeFrames() {
+            return new TimeFrame[0];
+        }
+
+        @Override
+        public long getStart() {
+            return 0L;
+        }
+
+        @Override
+        public long getEnd() {
+            return 1L;
+        }
     }
 }
