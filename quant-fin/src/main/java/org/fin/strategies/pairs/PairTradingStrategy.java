@@ -19,6 +19,7 @@ import org.statistics.hypothesis.unitroot.EngleGrangerTest;
 import org.statistics.modelselection.InformationCriterion;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -30,6 +31,9 @@ import java.util.OptionalDouble;
  * {@link #screen} retient les paires dont la relation est exploitable (cointégrée, retour à la moyenne
  * assez rapide) ; le signal d'entrée (z-score du spread) est évalué par {@link #strength}.
  * Les séries du {@link DataContext} sont supposées alignées sur les mêmes instants.
+ * <p>
+ * Une instance travaille sur un univers d'instruments fixe (ex. un secteur) : seules ses paires sont testées, quel que
+ * soit le nombre d'instruments du contexte. Pour plusieurs secteurs, une instance par univers.
  */
 public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
 
@@ -56,17 +60,23 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     private final double controlShare;
     private final PairReliability pairReliability;
     private final PairValidity pairValidity;
+    private final List<Instrument> universe;
+    private final List<InstrumentPair> instrumentPairs;
 
     /**
      * Paramètres par défaut : 5 %, BIC, |z| ≥ 2, au moins 20 demi-vies dans l'échantillon, 30 % de contrôle,
      * {@link PairReliability} et {@link PairValidity} par défaut.
+     *
+     * @param universe instruments dont les paires sont testées, au moins deux distincts
      */
-    public PairTradingStrategy() {
-        this(DEFAULT_SIGNIFICANCE, InformationCriterion.BIC, DEFAULT_ENTRY_Z_SCORE, DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
+    public PairTradingStrategy(Collection<Instrument> universe) {
+        this(universe, DEFAULT_SIGNIFICANCE, InformationCriterion.BIC, DEFAULT_ENTRY_Z_SCORE, DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
                 DEFAULT_CONTROL_SHARE, new PairReliability(), new PairValidity());
     }
 
     /**
+     * @param universe             instruments dont les paires sont testées, au moins deux distincts ; doivent tous être
+     *                             présents dans le contexte de {@link #screen}
      * @param significance         seuil de la p-value Engle-Granger, dans ]0, 1[. À durcir quand on crible
      *                             beaucoup de paires : environ significance × nombre de tests faux positifs attendus
      * @param lagCriterion         critère de choix des retards de l'ADF sur le spread ; BIC est plus parcimonieux
@@ -81,9 +91,18 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * @param pairReliability      filtres hors échantillon et stabilité, et score de {@code reliability()}
      * @param pairValidity         règles de {@link #isStillValid} (rupture, péremption, dérive)
      */
-    public PairTradingStrategy(double significance, InformationCriterion lagCriterion,
+    public PairTradingStrategy(Collection<Instrument> universe, double significance, InformationCriterion lagCriterion,
                                double entryZScore, double minHalfLivesInSample, double controlShare,
                                PairReliability pairReliability, PairValidity pairValidity) {
+        if (universe == null || universe.stream().anyMatch(Objects::isNull)) {
+            log.error("{} invalidArgument reason=nullUniverse", LOG_TAG);
+            throw new NullPointerException("universe and its instruments must not be null");
+        }
+        List<Instrument> distinctUniverse = universe.stream().distinct().toList();
+        if (distinctUniverse.size() < 2) {
+            log.error("{} invalidArgument reason=universeTooSmall size={}", LOG_TAG, distinctUniverse.size());
+            throw new IllegalArgumentException("universe needs at least two distinct instruments");
+        }
         if (!(significance > 0 && significance < 1)) {
             log.error("{} invalidArgument reason=significanceOutOfRange significance={}", LOG_TAG, significance);
             throw new IllegalArgumentException("significance must be in ]0, 1[");
@@ -123,16 +142,29 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         this.controlShare = controlShare;
         this.pairReliability = pairReliability;
         this.pairValidity = pairValidity;
+        this.universe = distinctUniverse;
+        this.instrumentPairs = InstrumentService.combine(distinctUniverse).stream()
+                .map(m -> new InstrumentPair(m.getKey(), m.getValue()))
+                .toList();
+    }
+
+    /** Univers d'instruments de cette instance, sans doublon. */
+    public List<Instrument> universe() {
+        return universe;
     }
 
     @Override
     public List<Candidate<PairTradingCalibration>> screen(DataContext context) {
         Objects.requireNonNull(context, "context must not be null");
         List<Candidate<PairTradingCalibration>> candidates = new ArrayList<>();
-        List<Instrument> instruments = context.getInstruments().stream().toList();
-        List<InstrumentPair> instrumentPairs = InstrumentService.combine(instruments).stream()
-                .map(m -> new InstrumentPair(m.getKey(), m.getValue()))
+        List<String> missing = universe.stream()
+                .filter(instrument -> !context.getInstruments().contains(instrument))
+                .map(Instrument::getTicker)
                 .toList();
+        if (!missing.isEmpty()) {
+            log.error("{} invalidArgument reason=universeNotInContext missing={}", LOG_TAG, missing);
+            throw new IllegalArgumentException("context lacks universe instruments " + missing);
+        }
         log.trace("{} screenStart pairs={} timeFrames={}", LOG_TAG, instrumentPairs.size(), context.getTimeFrames().length);
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
         for (TimeFrame timeFrame : context.getTimeFrames()) {
