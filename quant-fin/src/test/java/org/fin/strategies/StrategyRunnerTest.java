@@ -34,13 +34,20 @@ class StrategyRunnerTest {
 
     private final List<EntryDecision<PairTradingCalibration>> decisions = new ArrayList<>();
     private final List<ExitDecision<PairTradingCalibration>> exits = new ArrayList<>();
+    private final List<Candidate<PairTradingCalibration>> notified = new ArrayList<>();
     private StrategyBook<PairTradingCalibration> book;
     private StrategyRunner<PairTradingCalibration> runner;
 
     @BeforeEach
     void setUp() {
         book = new StrategyBook<>();
-        runner = new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, decisions::add, exits::add);
+        runner = StrategyRunner.builder(new FakeStrategy(), book)
+                .entryThreshold(0.5)
+                .exitThreshold(0.7)
+                .onEntry(decisions::add)
+                .onExit(exits::add)
+                .onCandidate(notified::add)
+                .build();
     }
 
     private static PairCandidate candidate(Indicator dependent, Indicator hedge, double beta) {
@@ -52,7 +59,7 @@ class StrategyRunnerTest {
     void shouldRemoveInvalidCandidate() {
         book.addCandidate(candidate(Indicator.VIX, Indicator.DXY, 1.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertTrue(book.getCandidates().isEmpty());
         assertTrue(decisions.isEmpty());
@@ -64,7 +71,7 @@ class StrategyRunnerTest {
         PairCandidate candidate = candidate(Indicator.VIX, Indicator.DXY, 2.0);
         book.addCandidate(candidate);
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertEquals(List.of(new EntryDecision<>(candidate, Side.SHORT, 0.8, NOW)), decisions);
     }
@@ -75,7 +82,7 @@ class StrategyRunnerTest {
     void shouldKeepCandidateUntilPositionOpened() {
         book.addCandidate(candidate(Indicator.VIX, Indicator.DXY, 2.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertEquals(1, book.getCandidates().size());
     }
@@ -85,7 +92,7 @@ class StrategyRunnerTest {
     void shouldNotEmitBelowThreshold() {
         book.addCandidate(candidate(Indicator.VIX, Indicator.DXY, 3.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertTrue(decisions.isEmpty());
         assertEquals(1, book.getCandidates().size());
@@ -95,20 +102,26 @@ class StrategyRunnerTest {
     @ValueSource(doubles = {0.0, -0.1, 1.1, Double.NaN})
     @DisplayName("Rejette un seuil hors de ]0, 1]")
     void shouldRejectInvalidThreshold(double threshold) {
-        assertThrows(IllegalArgumentException.class, () -> new StrategyRunner<>(new FakeStrategy(), threshold, 0.7, decisions::add, exits::add));
+        StrategyRunner.Builder<PairTradingCalibration> builder = StrategyRunner.builder(new FakeStrategy(), book).entryThreshold(threshold);
+
+        assertThrows(IllegalArgumentException.class, builder::build);
     }
 
     @ParameterizedTest(name = "seuil de sortie = {0}")
     @ValueSource(doubles = {0.0, 1.5})
     @DisplayName("Rejette un seuil de sortie hors de ]0, 1]")
     void shouldRejectInvalidExitThreshold(double threshold) {
-        assertThrows(IllegalArgumentException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, threshold, decisions::add, exits::add));
+        StrategyRunner.Builder<PairTradingCalibration> builder = StrategyRunner.builder(new FakeStrategy(), book).exitThreshold(threshold);
+
+        assertThrows(IllegalArgumentException.class, builder::build);
     }
 
     @Test
     @DisplayName("Rejette un consommateur de sortie nul")
     void shouldRejectNullExitConsumer() {
-        assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, decisions::add, null));
+        StrategyRunner.Builder<PairTradingCalibration> builder = StrategyRunner.builder(new FakeStrategy(), book);
+
+        assertThrows(NullPointerException.class, () -> builder.onExit(null));
     }
 
     private static OpenPosition<PairTradingCalibration> position(double beta) {
@@ -120,7 +133,7 @@ class StrategyRunnerTest {
     void shouldExitInvalidatedPosition() {
         book.open(position(1.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertEquals(1, exits.size());
         assertEquals(ExitReason.INVALIDATED, exits.get(0).reason());
@@ -133,7 +146,7 @@ class StrategyRunnerTest {
         OpenPosition<PairTradingCalibration> position = position(4.0);
         book.open(position);
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertEquals(List.of(new ExitDecision<>(position, ExitReason.SELL_PRESSURE, 0.9, NOW)), exits);
     }
@@ -143,7 +156,7 @@ class StrategyRunnerTest {
     void shouldHoldPositionBelowExitThreshold() {
         book.open(position(2.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertTrue(exits.isEmpty());
     }
@@ -154,7 +167,7 @@ class StrategyRunnerTest {
     void shouldKeepPositionUntilClosed() {
         book.open(position(4.0));
 
-        runner.execute(book, new FixedTimeContext());
+        runner.execute(new FixedTimeContext());
 
         assertEquals(1, book.getOpenPositions().size());
     }
@@ -162,14 +175,16 @@ class StrategyRunnerTest {
     @Test
     @DisplayName("Rejette un consommateur nul")
     void shouldRejectNullConsumer() {
-        assertThrows(NullPointerException.class, () -> new StrategyRunner<>(new FakeStrategy(), 0.5, 0.7, null, exits::add));
+        StrategyRunner.Builder<PairTradingCalibration> builder = StrategyRunner.builder(new FakeStrategy(), book);
+
+        assertThrows(NullPointerException.class, () -> builder.onEntry(null));
     }
 
     /** Le screen factice renvoie VIX/DXY et DXY/VIX. */
     @Test
     @DisplayName("Ajoute au carnet les candidats du screen")
     void screenShouldAddCandidatesToBook() {
-        int added = runner.screen(book, new FixedTimeContext());
+        int added = runner.screen(new FixedTimeContext());
 
         assertEquals(2, added);
         assertEquals(2, book.getCandidates().size());
@@ -178,9 +193,7 @@ class StrategyRunnerTest {
     @Test
     @DisplayName("Notifie chaque candidat ajouté")
     void screenShouldNotifyAddedCandidates() {
-        List<Candidate<PairTradingCalibration>> notified = new ArrayList<>();
-
-        runner.screen(book, new FixedTimeContext(), notified::add);
+        runner.screen(new FixedTimeContext());
 
         assertEquals(book.getCandidates(), notified);
     }
@@ -190,9 +203,7 @@ class StrategyRunnerTest {
     @DisplayName("Ne notifie pas un candidat ignoré car déjà en position")
     void screenShouldSkipRelationAlreadyInPosition() {
         book.open(position(2.0));
-        List<Candidate<PairTradingCalibration>> notified = new ArrayList<>();
-
-        int added = runner.screen(book, new FixedTimeContext(), notified::add);
+        int added = runner.screen(new FixedTimeContext());
 
         assertEquals(1, added);
         assertEquals(1, notified.size());
@@ -202,7 +213,34 @@ class StrategyRunnerTest {
     @Test
     @DisplayName("Rejette un consommateur de candidats nul")
     void screenShouldRejectNullConsumer() {
-        assertThrows(NullPointerException.class, () -> runner.screen(book, new FixedTimeContext(), null));
+        StrategyRunner.Builder<PairTradingCalibration> builder = StrategyRunner.builder(new FakeStrategy(), book);
+
+        assertThrows(NullPointerException.class, () -> builder.onCandidate(null));
+    }
+
+    @Test
+    @DisplayName("Rejette une stratégie nulle")
+    void shouldRejectNullStrategy() {
+        assertThrows(NullPointerException.class, () -> StrategyRunner.builder(null, book));
+    }
+
+    @Test
+    @DisplayName("Rejette un carnet nul")
+    void shouldRejectNullBook() {
+        assertThrows(NullPointerException.class, () -> StrategyRunner.builder(new FakeStrategy(), null));
+    }
+
+    /** Sans configuration, le runner émet toute force non nulle et ignore les notifications. */
+    @Test
+    @DisplayName("Fonctionne avec les seuils et consommateurs par défaut")
+    void shouldRunWithDefaults() {
+        StrategyRunner<PairTradingCalibration> defaults = StrategyRunner.builder(new FakeStrategy(), book).build();
+
+        int added = defaults.screen(new FixedTimeContext());
+        defaults.execute(new FixedTimeContext());
+
+        assertEquals(2, added);
+        assertTrue(defaults.book() == book);
     }
 
     /** Stratégie factice pilotée par β. */
