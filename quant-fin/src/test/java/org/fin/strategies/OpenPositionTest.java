@@ -22,8 +22,8 @@ class OpenPositionTest {
     private static final PairTradingCalibration CALIBRATION =
             new PairTradingCalibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 0.0, 2.0, 1.0, 5.0, 0L, 0.8);
 
-    private static FilledLeg leg(Side side) {
-        return new FilledLeg(Indicator.VIX, side, 1.0, Candle.randomCandle(0L));
+    private static FilledLeg leg(Indicator instrument, Side side) {
+        return new FilledLeg(instrument, side, 1.0, Candle.randomCandle(0L));
     }
 
     @Test
@@ -36,12 +36,37 @@ class OpenPositionTest {
     @Test
     @DisplayName("Copie défensivement la liste des jambes")
     void shouldCopyLegs() {
-        List<FilledLeg> legs = new ArrayList<>(List.of(leg(Side.LONG)));
+        List<FilledLeg> legs = new ArrayList<>(List.of(leg(Indicator.VIX, Side.LONG), leg(Indicator.DXY, Side.SHORT)));
         OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", Side.LONG, legs, 0L, CALIBRATION);
 
-        legs.add(leg(Side.SHORT));
+        legs.clear();
 
-        assertEquals(1, position.legs().size());
+        assertEquals(2, position.legs().size());
+    }
+
+    /** β = 2 : LONG spread = VIX LONG, DXY SHORT. */
+    @Test
+    @DisplayName("Accepte des jambes cohérentes avec la direction, dans n'importe quel ordre")
+    void shouldAcceptLegsMatchingDirection() {
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", Side.LONG,
+                List.of(leg(Indicator.DXY, Side.SHORT), leg(Indicator.VIX, Side.LONG)), 0L, CALIBRATION);
+
+        assertEquals(Side.LONG, position.direction());
+    }
+
+    @Test
+    @DisplayName("Refuse des jambes qui contredisent la direction")
+    void shouldRejectLegsContradictingDirection() {
+        List<FilledLeg> shortSpreadLegs = List.of(leg(Indicator.VIX, Side.SHORT), leg(Indicator.DXY, Side.LONG));
+
+        assertThrows(IllegalArgumentException.class, () -> new OpenPosition<>("p", "s", Side.LONG, shortSpreadLegs, 0L, CALIBRATION));
+    }
+
+    @Test
+    @DisplayName("Refuse une position à qui il manque une jambe")
+    void shouldRejectMissingLeg() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new OpenPosition<>("p", "s", Side.LONG, List.of(leg(Indicator.VIX, Side.LONG)), 0L, CALIBRATION));
     }
 
     @ParameterizedTest(name = "poids = {0}")
