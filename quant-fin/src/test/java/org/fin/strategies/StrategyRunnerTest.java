@@ -3,6 +3,7 @@ package org.fin.strategies;
 import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
 import org.fin.context.DataContext;
+import org.fin.instruments.CountryIndex;
 import org.fin.instruments.Indicator;
 import org.fin.instruments.Instrument;
 import org.fin.strategies.pairs.PairCandidate;
@@ -50,7 +51,7 @@ class StrategyRunnerTest {
                 .build();
     }
 
-    private static PairCandidate candidate(Indicator dependent, Indicator hedge, double beta) {
+    private static PairCandidate candidate(Instrument dependent, Instrument hedge, double beta) {
         return new PairCandidate(new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8), 0L);
     }
 
@@ -180,7 +181,7 @@ class StrategyRunnerTest {
         assertThrows(NullPointerException.class, () -> builder.onEntry(null));
     }
 
-    /** Le screen factice renvoie VIX/DXY et DXY/VIX. */
+    /** Le screen factice renvoie VIX/DXY et CAC40/DXY. */
     @Test
     @DisplayName("Ajoute au carnet les candidats du screen")
     void screenShouldAddCandidatesToBook() {
@@ -207,7 +208,7 @@ class StrategyRunnerTest {
 
         assertEquals(1, added);
         assertEquals(1, notified.size());
-        assertEquals(Indicator.DXY, notified.get(0).getCalibration().dependent());
+        assertEquals(CountryIndex.CAC40, notified.get(0).getCalibration().dependent());
     }
 
     @Test
@@ -247,7 +248,7 @@ class StrategyRunnerTest {
     private static final class FakeStrategy implements Strategy<PairTradingCalibration> {
         @Override
         public List<Candidate<PairTradingCalibration>> screen(DataContext history) {
-            return List.of(candidate(Indicator.VIX, Indicator.DXY, 2.0), candidate(Indicator.DXY, Indicator.VIX, 3.0));
+            return List.of(candidate(Indicator.VIX, Indicator.DXY, 2.0), candidate(CountryIndex.CAC40, Indicator.DXY, 3.0));
         }
 
         @Override

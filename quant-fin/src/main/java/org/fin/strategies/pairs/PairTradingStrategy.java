@@ -18,10 +18,10 @@ import org.statistics.hypothesis.unitroot.EngleGrangerResult;
 import org.statistics.hypothesis.unitroot.EngleGrangerTest;
 import org.statistics.modelselection.InformationCriterion;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 
@@ -49,6 +49,11 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * ≤ 20 retire une partie des fausses paires sans perdre de vraies paires ; au-delà, on perd aussi des vraies.
      */
     public static final double DEFAULT_MIN_HALF_LIVES_IN_SAMPLE = 20.0;
+    /**
+     * Nombre minimal de bougies pour tester une paire (un an en journalier). En dessous, l'ADF manque de puissance et
+     * le filtre des demi-vies ne laisse passer que des paires très rapides.
+     */
+    public static final int MIN_SAMPLE_SIZE = 250;
     /** Part finale de la fenêtre réservée au contrôle hors échantillon par défaut. */
     public static final double DEFAULT_CONTROL_SHARE = 0.30;
 
@@ -153,10 +158,14 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         return universe;
     }
 
+    /**
+     * Pour chaque paire de l'univers et chaque unité de temps, teste Engle-Granger dans les deux sens et garde
+     * l'orientation de plus petite p-value ADF (heuristique : le test n'est pas symétrique). Une paire retenue sur
+     * plusieurs unités de temps ne donne qu'un candidat, celui de plus haute fiabilité (même {@link PairKey}).
+     */
     @Override
     public List<Candidate<PairTradingCalibration>> screen(DataContext context) {
         Objects.requireNonNull(context, "context must not be null");
-        List<Candidate<PairTradingCalibration>> candidates = new ArrayList<>();
         List<String> missing = universe.stream()
                 .filter(instrument -> !context.getInstruments().contains(instrument))
                 .map(Instrument::getTicker)
@@ -167,24 +176,45 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         }
         log.trace("{} screenStart pairs={} timeFrames={}", LOG_TAG, instrumentPairs.size(), context.getTimeFrames().length);
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
+        Map<Object, Candidate<PairTradingCalibration>> best = new LinkedHashMap<>();
         for (TimeFrame timeFrame : context.getTimeFrames()) {
+            // Séries alignées : la taille d'un instrument de l'univers vaut pour toutes les paires de cette unité de temps.
+            int sampleSize = context.getCandleTimeSerie(universe.get(0), timeFrame).size();
+            if (sampleSize < MIN_SAMPLE_SIZE) {
+                log.debug("{} timeFrameSkipped reason=sampleTooShort timeFrame={} size={} minSize={}",
+                        LOG_TAG, timeFrame, sampleSize, MIN_SAMPLE_SIZE);
+                continue;
+            }
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 Vector y = closes(context, instrumentPair.dependent(), timeFrame);
                 Vector x = closes(context, instrumentPair.hedge(), timeFrame);
-                EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
-                if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
+                EngleGrangerResult direct = engleGrangerTest.test(y, x, lagCriterion);
+                EngleGrangerResult reverse = engleGrangerTest.test(x, y, lagCriterion);
+                boolean keepDirect = direct.pValue() <= reverse.pValue();
+                InstrumentPair oriented = keepDirect ? instrumentPair : instrumentPair.reversed();
+                EngleGrangerResult engleGrangerResult = keepDirect ? direct : reverse;
+                log.debug("{} orientationChosen dependent={} hedge={} timeFrame={} pDirect={} pReverse={}", LOG_TAG,
+                        oriented.dependent().getTicker(), oriented.hedge().getTicker(), timeFrame, direct.pValue(), reverse.pValue());
+                if (!isExploitable(engleGrangerResult, oriented, timeFrame)) {
                     continue;
                 }
-                OptionalDouble reliability = reliability(split, instrumentPair, timeFrame, engleGrangerResult);
+                OptionalDouble reliability = reliability(split, oriented, timeFrame, engleGrangerResult);
                 if (reliability.isPresent()) {
-                    PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd(),
+                    PairTradingCalibration calibration = from(engleGrangerResult, oriented, timeFrame, context.getEnd(),
                             reliability.getAsDouble());
-                    candidates.add(new PairCandidate(calibration, context.getEnd()));
+                    best.merge(calibration.key(), new PairCandidate(calibration, context.getEnd()), PairTradingStrategy::mostReliable);
                 }
             }
         }
+        List<Candidate<PairTradingCalibration>> candidates = List.copyOf(best.values());
         log.debug("{} screenCompleted candidates={}", LOG_TAG, candidates.size());
-        return Collections.unmodifiableList(candidates);
+        return candidates;
+    }
+
+    /** Garde, entre deux candidats d'une même paire (unités de temps différentes), celui de plus haute fiabilité. */
+    private static Candidate<PairTradingCalibration> mostReliable(Candidate<PairTradingCalibration> kept,
+                                                                  Candidate<PairTradingCalibration> other) {
+        return other.getCalibration().reliability() > kept.getCalibration().reliability() ? other : kept;
     }
 
     /**
