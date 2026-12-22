@@ -177,8 +177,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
         Map<Object, Candidate<PairTradingCalibration>> best = new LinkedHashMap<>();
         for (TimeFrame timeFrame : context.getTimeFrames()) {
-            // Séries alignées : la taille d'un instrument de l'univers vaut pour toutes les paires de cette unité de temps.
-            int sampleSize = context.getCandleTimeSerie(universe.get(0), timeFrame).size();
+            int sampleSize = context.getSize(timeFrame);
             if (sampleSize < MIN_SAMPLE_SIZE) {
                 log.debug("{} timeFrameSkipped reason=sampleTooShort timeFrame={} size={} minSize={}",
                         LOG_TAG, timeFrame, sampleSize, MIN_SAMPLE_SIZE);

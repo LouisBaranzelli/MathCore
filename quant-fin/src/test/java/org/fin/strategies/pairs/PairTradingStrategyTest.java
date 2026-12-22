@@ -179,6 +179,11 @@ class PairTradingStrategyTest {
         }
 
         @Override
+        public int getSize(TimeFrame timeFrame) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Set<Instrument> getInstruments() {
             return instruments;
         }
