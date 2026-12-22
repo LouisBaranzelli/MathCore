@@ -34,9 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * Ces tests vérifient l'enchaînement, pas la puissance statistique : la graine est fixée (1) et le résultat est
  * déterministe. Mesuré sur les graines 1 à 40 (même loi) : la vraie paire est retenue 38 fois, l'orientation, β et la
- * demi-vie sont justes à chaque fois, mais {@code isStillValid} la juge rompue 6 fois sur 38 sans rupture réelle, et
- * deux marches indépendantes passent le screen 4 fois sur 40. Changer la graine peut donc faire échouer un test
- * sans que le code soit en cause.
+ * demi-vie sont justes à chaque fois, mais {@code isStillValid} la juge rompue 3 fois sur 38 sans rupture réelle, et
+ * deux marches indépendantes ({@link SyntheticContexts#independent}) passent le screen 2 fois sur 40. Changer la graine
+ * peut donc faire échouer un test sans que le code soit en cause.
  */
 @DisplayName("Stratégie de paires de bout en bout sur bougies synthétiques")
 class PairTradingStrategyEndToEndTest {

@@ -15,9 +15,11 @@ import org.statistics.descriptive.DescriptiveStatistics;
  *   <li><b>Rupture</b> : |z| du dernier spread ≥ zStop. Un point isolé à ±2σ est normal (c'est un signal
  *       d'entrée), un écart de 4σ est rarement compatible avec le σ calibré.</li>
  *   <li><b>Péremption</b> : plus de maxAgeHalfLives demi-vies écoulées depuis la calibration, il faut recalibrer.</li>
- *   <li><b>Dérive</b> : |moyenne du spread depuis la calibration| / σ ≥ maxDriftSigmas. Détecte un glissement lent
- *       de l'équilibre que |z| rate. Évaluée seulement après minDriftHalfLives demi-vies : sur peu de points
- *       autocorrélés, la moyenne n'est que du bruit (sur un point, elle vaut |z|).</li>
+ *   <li><b>Dérive</b> : |moyenne du spread depuis la calibration| rapportée à son bruit attendu ≥ maxDriftScore
+ *       (voir {@link #driftScore}). Détecte un glissement lent de l'équilibre que |z| rate. Le bruit tient compte de
+ *       l'autocorrélation : m points d'un AR(1) ne valent que m·(1 − φ)/(1 + φ) points indépendants, un seuil fixe
+ *       en σ déclarerait rompues de vraies paires sur une fenêtre courte. Évaluée après minDriftHalfLives demi-vies
+ *       (garde-fou).</li>
  * </ol>
  * <p>
  * Entrée : {@link #hasTimeToEnter} refuse une entrée s'il reste moins de minRemainingHalfLives demi-vies avant la
@@ -31,33 +33,37 @@ public final class PairValidity {
     private static final Logger log = LoggerFactory.getLogger(PairValidity.class);
     private static final String LOG_TAG = "[PAIR VALIDITY]";
 
+    /** Score de dérive maximal par défaut, choisi par simulation (voir la PR). */
+    public static final double DEFAULT_MAX_DRIFT_SCORE = 3.0;
+
     private final double zStop;
     private final double maxAgeHalfLives;
-    private final double maxDriftSigmas;
+    private final double maxDriftScore;
     private final double minDriftHalfLives;
     private final double minRemainingHalfLives;
 
     /**
-     * Défauts : |z| &lt; 4, au plus 10 demi-vies, dérive &lt; 1σ évaluée après 2 demi-vies, entrée seulement s'il reste
+     * Défauts : |z| &lt; 4, au plus 10 demi-vies, score de dérive &lt; {@value #DEFAULT_MAX_DRIFT_SCORE} évalué après
+     * 2 demi-vies, entrée seulement s'il reste
      * au moins 2 demi-vies (temps espéré pour passer de 2σ à 0,5σ : log2(2 / 0,5) = 2 demi-vies).
      */
     public PairValidity() {
-        this(4.0, 10.0, 1.0, 2.0, 2.0);
+        this(4.0, 10.0, DEFAULT_MAX_DRIFT_SCORE, 2.0, 2.0);
     }
 
     /**
      * @param zStop             |z| du dernier spread à partir duquel la relation est jugée rompue (&gt; 0,
      *                          à choisir nettement au-dessus du seuil d'entrée)
      * @param maxAgeHalfLives   âge maximal de la calibration, en demi-vies (&gt; 0)
-     * @param maxDriftSigmas    dérive moyenne du spread, en σ, à partir de laquelle la relation est rejetée (&gt; 0)
+     * @param maxDriftScore     score de dérive ({@link #driftScore}) à partir duquel la relation est rejetée (&gt; 0)
      * @param minDriftHalfLives nombre de demi-vies écoulées avant d'évaluer la dérive (&gt; 0)
      * @param minRemainingHalfLives durée de vie restante minimale pour entrer, en demi-vies (&gt; 0, &lt; maxAgeHalfLives)
      */
-    public PairValidity(double zStop, double maxAgeHalfLives, double maxDriftSigmas, double minDriftHalfLives,
+    public PairValidity(double zStop, double maxAgeHalfLives, double maxDriftScore, double minDriftHalfLives,
                         double minRemainingHalfLives) {
         requirePositive(zStop, "zStop");
         requirePositive(maxAgeHalfLives, "maxAgeHalfLives");
-        requirePositive(maxDriftSigmas, "maxDriftSigmas");
+        requirePositive(maxDriftScore, "maxDriftScore");
         requirePositive(minDriftHalfLives, "minDriftHalfLives");
         requirePositive(minRemainingHalfLives, "minRemainingHalfLives");
         if (!(minRemainingHalfLives < maxAgeHalfLives)) {
@@ -67,7 +73,7 @@ public final class PairValidity {
         }
         this.zStop = zStop;
         this.maxAgeHalfLives = maxAgeHalfLives;
-        this.maxDriftSigmas = maxDriftSigmas;
+        this.maxDriftScore = maxDriftScore;
         this.minDriftHalfLives = minDriftHalfLives;
         this.minRemainingHalfLives = minRemainingHalfLives;
     }
@@ -101,9 +107,9 @@ public final class PairValidity {
             return false;
         }
         if (ageHalfLives >= minDriftHalfLives) {
-            double drift = Math.abs(DescriptiveStatistics.mean(spread)) / calibration.sigma();
-            if (drift >= maxDriftSigmas) {
-                log.info("{} calibrationInvalid reason=drift drift={} maxDriftSigmas={}", LOG_TAG, drift, maxDriftSigmas);
+            double drift = driftScore(spread, calibration.sigma(), calibration.halfLife());
+            if (drift >= maxDriftScore) {
+                log.info("{} calibrationInvalid reason=drift driftScore={} maxDriftScore={}", LOG_TAG, drift, maxDriftScore);
                 return false;
             }
         }
@@ -126,6 +132,29 @@ public final class PairValidity {
             throw new IllegalArgumentException("candlesSinceCalibration must be non negative");
         }
         return candlesSinceCalibration / calibration.halfLife() + minRemainingHalfLives <= maxAgeHalfLives;
+    }
+
+    /**
+     * Score de dérive t = |moyenne(spread)| / écart-type attendu de cette moyenne si la relation tient.
+     * Le spread est un AR(1) stationnaire d'écart-type σ et de coefficient φ = 2^(−1/demi-vie) ; la moyenne de m
+     * points a pour variance (σ² / m)·[1 + 2·Σ_{k=1}^{m−1} (1 − k/m)·φ^k] (somme exacte, valable pour m petit),
+     * qui tend vers (σ² / m)·(1 + φ)/(1 − φ). Sous l'hypothèse « la relation tient », t suit à peu près |N(0, 1)|.
+     *
+     * @param spread    spread observé depuis la calibration (au moins un point)
+     * @param sigma     écart-type du spread (calibration)
+     * @param halfLife  demi-vie du spread, en bougies (&gt; 0)
+     */
+    static double driftScore(Vector spread, double sigma, double halfLife) {
+        int m = spread.size();
+        double phi = Math.pow(2.0, -1.0 / halfLife);
+        double inflation = 1.0;
+        double phiPower = 1.0;
+        for (int k = 1; k < m; k++) {
+            phiPower *= phi;
+            inflation += 2.0 * (1.0 - (double) k / m) * phiPower;
+        }
+        double noise = sigma * Math.sqrt(inflation / m);
+        return Math.abs(DescriptiveStatistics.mean(spread)) / noise;
     }
 
     /** |z| du dernier spread à partir duquel la relation est jugée rompue. */

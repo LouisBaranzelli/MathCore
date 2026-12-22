@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Tests de {@link PairValidity} avec α = 0, β = 1, σ = 1 et une demi-vie de 5 bougies :
  * le spread vaut y − x et se lit directement en σ. x est constant à 100, y = 100 + spread.
- * Défauts : zStop 4, péremption 10 demi-vies (50 bougies), dérive &lt; 1σ évaluée dès 2 demi-vies (10 bougies).
+ * Défauts : zStop 4, péremption 10 demi-vies (50 bougies), score de dérive &lt; 3 évalué dès 2 demi-vies (10 bougies).
+ * Demi-vie 5 : φ = 2^(−1/5) ≈ 0,87 ; sur 10 bougies, le bruit attendu de la moyenne vaut ≈ 0,82σ.
  */
 @DisplayName("Validité d'une calibration de paire")
 class PairValidityTest {
@@ -61,24 +62,68 @@ class PairValidityTest {
         assertFalse(validity.isValid(calibration, y(alternating(51)), x(51)));
     }
 
-    /** 10 bougies = 2 demi-vies à +1,2σ : la dérive est évaluée et dépasse 1σ, alors que |z| reste sous 4. */
+    /** 10 bougies à +3σ : score ≈ 3,7 ≥ 3, alors que |z| reste sous 4. */
     @Test
     @DisplayName("Invalide un spread qui dérive depuis la calibration")
     void shouldInvalidateOnDrift() {
-        assertFalse(validity.isValid(calibration, y(constant(10, 1.2)), x(10)));
+        assertFalse(validity.isValid(calibration, y(constant(10, 3.0)), x(10)));
     }
 
-    /** 9 bougies = 1,8 demi-vie : trop tôt, la moyenne de points autocorrélés n'est que du bruit. */
+    /** 10 bougies à +1,2σ : score ≈ 1,5. Rejeté par l'ancienne règle (seuil fixe 1σ), c'est du bruit pour un AR(1). */
+    @Test
+    @DisplayName("Tolère sur une fenêtre courte un écart compatible avec l'autocorrélation")
+    void shouldTolerateShortWindowDeviation() {
+        assertTrue(validity.isValid(calibration, y(constant(10, 1.2)), x(10)));
+    }
+
+    /** Même écart de 1,6σ : score ≈ 2,0 sur 10 bougies, ≈ 3,2 sur 50. Le seuil sur la moyenne se resserre avec m. */
+    @Test
+    @DisplayName("Tolère un écart persistant sur 10 bougies")
+    void shouldToleratePersistentDeviationOnShortWindow() {
+        assertTrue(validity.isValid(calibration, y(constant(10, 1.6)), x(10)));
+    }
+
+    @Test
+    @DisplayName("Invalide le même écart persistant sur 50 bougies")
+    void shouldInvalidatePersistentDeviationOnLongWindow() {
+        assertFalse(validity.isValid(calibration, y(constant(50, 1.6)), x(50)));
+    }
+
+    /** 9 bougies = 1,8 demi-vie : trop tôt, la dérive n'est pas évaluée même avec un score ≈ 3,5. */
     @Test
     @DisplayName("N'évalue pas la dérive avant la fenêtre minimale")
     void shouldIgnoreDriftBeforeMinimalWindow() {
-        assertTrue(validity.isValid(calibration, y(constant(9, 1.2)), x(9)));
+        assertTrue(validity.isValid(calibration, y(constant(9, 3.0)), x(9)));
     }
 
     @Test
     @DisplayName("Reste valide avec une dérive sous le seuil")
     void shouldStayValidWithSmallDrift() {
         assertTrue(validity.isValid(calibration, y(constant(10, 0.5)), x(10)));
+    }
+
+    /** Un seul point : la moyenne vaut le spread, son bruit vaut σ. */
+    @Test
+    @DisplayName("Le score d'un seul point est |spread| / σ")
+    void driftScoreOfSinglePointShouldBeZ() {
+        assertEquals(2.0, PairValidity.driftScore(new ArrayVector(2.0), 1.0, 5.0), 1e-12);
+    }
+
+    /** Demi-vie quasi nulle : φ ≈ 0, points indépendants, score = |moyenne|·√m / σ. */
+    @Test
+    @DisplayName("Sans autocorrélation, le score est le t de Student usuel")
+    void driftScoreWithoutAutocorrelationShouldBeUsualT() {
+        assertEquals(2.0, PairValidity.driftScore(new ArrayVector(1.0, 1.0, 1.0, 1.0), 1.0, 0.01), 1e-9);
+    }
+
+    /** m = 1 000 : la somme exacte rejoint l'approximation σ·√((1 + φ) / ((1 − φ)·m)) à 1 % près. */
+    @Test
+    @DisplayName("Sur une longue fenêtre, le score rejoint l'approximation asymptotique")
+    void driftScoreShouldMatchAsymptoticApproximation() {
+        double phi = Math.pow(2.0, -1.0 / 5.0);
+        double asymptotic = 1.0 / Math.sqrt((1 + phi) / ((1 - phi) * 1_000));
+
+        assertEquals(asymptotic, PairValidity.driftScore(new ArrayVector(constant(1_000, 1.0)), 1.0, 5.0), 0.01 * asymptotic);
     }
 
     @Test
