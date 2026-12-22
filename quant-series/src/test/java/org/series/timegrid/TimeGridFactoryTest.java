@@ -31,7 +31,7 @@ class TimeGridFactoryTest {
         int size = 5;
 
         // WHEN
-        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), size, acceptAll, TimeFrame.D);
+        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), size, acceptAll, TimeFrame.D, ZoneOffset.UTC);
 
         // THEN
         assertEquals(5, grid.size());
@@ -56,7 +56,7 @@ class TimeGridFactoryTest {
         int size = 2; // On veut Lundi et le jour ouvré précédent (Vendredi)
 
         // WHEN
-        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(monday), size, businessDaysOnly, TimeFrame.D);
+        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(monday), size, businessDaysOnly, TimeFrame.D, ZoneIdEnum.EUROPE_PARIS.getZoneId());
 
         // THEN
         assertEquals(2, grid.size());
@@ -75,12 +75,12 @@ class TimeGridFactoryTest {
         ZonedDateTime end = ZonedDateTime.now(ZoneOffset.UTC);
 
         Exception ex1 = assertThrows(IllegalArgumentException.class, () ->
-                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), 0, acceptAll, TimeFrame.D)
+                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), 0, acceptAll, TimeFrame.D, ZoneOffset.UTC)
         );
         assertEquals("Size must be strictly positive", ex1.getMessage());
 
         Exception ex2 = assertThrows(IllegalArgumentException.class, () ->
-                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), -5, acceptAll, TimeFrame.D)
+                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), -5, acceptAll, TimeFrame.D, ZoneOffset.UTC)
         );
         assertEquals("Size must be strictly positive", ex2.getMessage());
     }
@@ -94,7 +94,7 @@ class TimeGridFactoryTest {
 
         // WHEN & THEN
         Exception ex = assertThrows(IllegalStateException.class, () ->
-                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), 5, rejectAll, TimeFrame.D)
+                TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), 5, rejectAll, TimeFrame.D, ZoneOffset.UTC)
         );
         assertTrue(ex.getMessage().contains("Grid generation aborted: local timeout"));
     }
@@ -107,7 +107,7 @@ class TimeGridFactoryTest {
         int size = 3;
 
         // WHEN
-        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), size, acceptAll, TimeFrame.MI5);
+        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(end), size, acceptAll, TimeFrame.MI5, ZoneOffset.UTC);
 
         // THEN
         assertEquals(3, grid.size());
@@ -225,5 +225,41 @@ class TimeGridFactoryBoundedCreateTest {
                 RuntimeException.class,
                 () -> TimeGridFactory.create(start, end, rejectAll, TimeFrame.MI15, ZoneIdEnum.UTC.getZoneId())
         );
+    }
+
+    /**
+     * Passage à l'heure d'été à Paris le dimanche 31/03/2024 : le samedi 30 ne fait que 23 h.
+     * Un pas de 86 400 s tomberait le 30 à 23 h ; le pas civil reste à minuit.
+     */
+    @Test
+    @DisplayName("Garde des bougies journalières à minuit à travers le passage à l'heure d'été")
+    void dailyGridShouldStayAtMidnightAcrossSpringDst() {
+        ZonedDateTime tuesday = ZonedDateTime.of(2024, 4, 2, 0, 0, 0, 0, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+
+        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(tuesday), 5, acceptAll, TimeFrame.D, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+
+        assertEquals(TimeTools.fromZonedDateTimeToLong(tuesday.minusDays(4)), grid.getTimeStamp(0));
+        assertEquals(0, TimeTools.fromLongToZonedDateTime(grid.getTimeStamp(2), ZoneIdEnum.EUROPE_PARIS.getZoneId()).getHour());
+    }
+
+    /** Passage à l'heure d'hiver le dimanche 27/10/2024 (jour de 25 h) : la grille ouvrée saute le week-end sans perte. */
+    @Test
+    @DisplayName("Ne perd aucun jour ouvré à travers le passage à l'heure d'hiver")
+    void businessGridShouldKeepAllDaysAcrossAutumnDst() {
+        ZonedDateTime start = ZonedDateTime.of(2024, 10, 21, 0, 0, 0, 0, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+        ZonedDateTime end = ZonedDateTime.of(2024, 11, 1, 0, 0, 0, 0, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+
+        TimeGrid grid = TimeGridFactory.create(TimeTools.fromZonedDateTimeToLong(start), TimeTools.fromZonedDateTimeToLong(end),
+                businessDaysOnly, TimeFrame.D, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+
+        assertEquals(10, grid.size());
+        assertEquals(TimeTools.fromZonedDateTimeToLong(start), grid.getTimeStamp(0));
+    }
+
+    @Test
+    @DisplayName("Rejette une zone nulle")
+    void shouldRejectNullZone() {
+        assertThrows(NullPointerException.class,
+                () -> TimeGridFactory.create(0L, 5, acceptAll, TimeFrame.D, null));
     }
 }

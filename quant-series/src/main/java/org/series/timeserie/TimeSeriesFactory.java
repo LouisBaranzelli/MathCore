@@ -53,7 +53,7 @@ public class TimeSeriesFactory {
 
         Long lastZoneDateTime = getLastZoneDateTime(observations);
         log.trace("{} createStart size={} timeFrame={} targetSize={} end={}", LOG_TAG, observations.length, timeFrame, size, lastZoneDateTime);
-        TimeGrid timeGrid = TimeGridFactory.create(lastZoneDateTime, size, validDate, timeFrame);
+        TimeGrid timeGrid = TimeGridFactory.create(lastZoneDateTime, size, validDate, timeFrame, observations[0].getZoneId());
         TimeSeriesAligner timeSeriesAligner = new TimeSeriesAligner(imputationStrategy);
         DoubleTimeSerie result = timeSeriesAligner.align(observations, timeGrid);
         log.info("{} createCompleted observations={} size={} timeFrame={}", LOG_TAG, observations.length, result.size(), timeFrame);

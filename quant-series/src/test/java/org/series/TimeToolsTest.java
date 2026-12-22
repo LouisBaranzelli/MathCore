@@ -339,5 +339,16 @@ class AllTimeFramesTests {
                 "Le résultat doit correspondre au découpage théorique sans filtre"
         );
     }
-}
 
+    /** Du vendredi 29/03/2024 au mardi 02/04/2024 (Paris, passage à l'heure d'été le 31) : 5 jours civils, 95 h seulement. */
+    @Test
+    @DisplayName("Compte les jours civils à travers un changement d'heure")
+    void shouldCountCalendarDaysAcrossDst() {
+        long start = TimeTools.fromDateTimeStringToLong("2024-03-29T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        long end = TimeTools.fromDateTimeStringToLong("2024-04-02T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+
+        int size = TimeTools.getNumberValuesStartingFromEndBetween(start, end, TimeFrame.D, ZoneIdEnum.EUROPE_PARIS.getZoneId());
+
+        assertEquals(5, size);
+    }
+}

@@ -34,7 +34,8 @@ public class RandomCandleTimeSerie implements CandleTimeSerie{
                 end,
                 size,
                 ( z) -> true,
-                timeFrame
+                timeFrame,
+                instrument.getZoneIdEnum().getZoneId()
         );
 
 

@@ -76,15 +76,14 @@ public final class TimeTools {
 
     public static int getNumberValuesStartingFromEndBetween(long startSeconds, long endSeconds, TimeFrame timeFrame, ZoneId zoneId) {
         ZonedDateTime start = TimeTools.fromLongToZonedDateTime(Math.min(startSeconds, endSeconds), zoneId);
-        ZonedDateTime end =  TimeTools.fromLongToZonedDateTime(Math.max(startSeconds, endSeconds), zoneId);
-
-        long deltaSeconds = fromDurationToLong(timeFrame.getDuration());
-        if (deltaSeconds <= 0) {
-            log.error("{} invalidArgument reason=nonPositiveTimeFrame timeFrame={} deltaSeconds={}", LOG_TAG, timeFrame, deltaSeconds);
-            throw new IllegalArgumentException("TimeFrame duration must be positive");
+        ZonedDateTime current = TimeTools.fromLongToZonedDateTime(Math.max(startSeconds, endSeconds), zoneId);
+        // Pas en temps civil : un jour fait 23 h ou 25 h au changement d'heure, une division par 86 400 s se tromperait.
+        int count = 0;
+        while (!current.isBefore(start)) {
+            count++;
+            current = timeFrame.shiftBackward(current);
         }
-        long seconds = Duration.between(start, end).toSeconds();
-        return (int) (seconds / deltaSeconds) + 1;
+        return count;
     }
 
     public static long fromDayStringToLong(String dayString, ZoneIdEnum zoneIdEnum) {

@@ -19,9 +19,18 @@ public final class TimeGridFactory {
     private TimeGridFactory() {}
 
 
+    /**
+     * Grille de {@code size} dates valides se terminant au plus tard à {@code end}, en reculant d'un pas de
+     * {@code timeFrame} en temps civil dans {@code zoneId} : un pas journalier reste à la même heure locale même
+     * quand le jour fait 23 h ou 25 h (changement d'heure).
+     */
     public static TimeGrid create
-            (long end, int size, Predicate<Long> validDate, TimeFrame timeFrame) {
-        log.trace("{} createStart end={} size={} timeFrame={}", LOG_TAG, end, size, timeFrame);
+            (long end, int size, Predicate<Long> validDate, TimeFrame timeFrame, ZoneId zoneId) {
+        log.trace("{} createStart end={} size={} timeFrame={} zoneId={}", LOG_TAG, end, size, timeFrame, zoneId);
+        if (zoneId == null) {
+            log.error("{} invalidArgument reason=nullZoneId", LOG_TAG);
+            throw new NullPointerException("zoneId must not be null");
+        }
         if (size <= 0) {
             log.error("{} invalidArgument reason=nonPositiveSize size={}", LOG_TAG, size);
             throw new IllegalArgumentException("Size must be strictly positive");
@@ -29,7 +38,7 @@ public final class TimeGridFactory {
 
         long[] dates = new long[size];
         int index = size - 1;
-        long currentDateIndex = end;
+        ZonedDateTime current = TimeTools.fromLongToZonedDateTime(end, zoneId);
 
         int maxAttempts = size * 20;
         int attempts = 0;
@@ -41,11 +50,12 @@ public final class TimeGridFactory {
                         String.format("Grid generation aborted: local timeout. Too many dates rejected by the predicate. Remaining slots: %d", index + 1)
                 );
             }
-            if (validDate.test(currentDateIndex)) {
-                dates[index] = currentDateIndex;
+            long timestamp = TimeTools.fromZonedDateTimeToLong(current);
+            if (validDate.test(timestamp)) {
+                dates[index] = timestamp;
                 index--;
             }
-            currentDateIndex = currentDateIndex - TimeTools.fromDurationToLong(timeFrame.getDuration());
+            current = timeFrame.shiftBackward(current);
         }
 
         log.debug("{} createCompleted size={} first={} last={} attempts={}", LOG_TAG, size, dates[0], dates[size - 1], attempts);
@@ -61,7 +71,7 @@ public final class TimeGridFactory {
 
 
         int size = TimeTools.getNumberValuesStartingFromEndBetween(start, end, timeFrame, validDate, zoneId); // start included
-        return TimeGridFactory.create(end, size, validDate, timeFrame);
+        return TimeGridFactory.create(end, size, validDate, timeFrame, zoneId);
     }
 
 }
