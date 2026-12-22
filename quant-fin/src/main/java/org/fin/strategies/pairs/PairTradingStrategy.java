@@ -49,6 +49,11 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * ≤ 20 retire une partie des fausses paires sans perdre de vraies paires ; au-delà, on perd aussi des vraies.
      */
     public static final double DEFAULT_MIN_HALF_LIVES_IN_SAMPLE = 20.0;
+    /**
+     * Nombre minimal de bougies pour tester une paire (un an en journalier). En dessous, l'ADF manque de puissance et
+     * le filtre des demi-vies ne laisse passer que des paires très rapides.
+     */
+    public static final int MIN_SAMPLE_SIZE = 250;
     /** Part finale de la fenêtre réservée au contrôle hors échantillon par défaut. */
     public static final double DEFAULT_CONTROL_SHARE = 0.30;
 
@@ -171,6 +176,12 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 Vector y = closes(context, instrumentPair.dependent(), timeFrame);
                 Vector x = closes(context, instrumentPair.hedge(), timeFrame);
+                if (y.size() < MIN_SAMPLE_SIZE) {
+                    log.debug("{} pairRejected reason=sampleTooShort dependent={} hedge={} timeFrame={} size={} minSize={}",
+                            LOG_TAG, instrumentPair.dependent().getTicker(), instrumentPair.hedge().getTicker(), timeFrame,
+                            y.size(), MIN_SAMPLE_SIZE);
+                    continue;
+                }
                 EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
                 if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
                     continue;
