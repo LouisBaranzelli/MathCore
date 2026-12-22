@@ -1,7 +1,9 @@
 package org.fin.strategies;
 
 import org.fin.candles.Candle;
+import org.fin.instruments.CountryIndex;
 import org.fin.instruments.Indicator;
+import org.fin.instruments.Instrument;
 import org.fin.strategies.pairs.PairCandidate;
 import org.fin.strategies.pairs.PairKey;
 import org.fin.strategies.pairs.PairTradingCalibration;
@@ -28,15 +30,15 @@ class StrategyBookTest {
         book = new StrategyBook<>();
     }
 
-    private static PairTradingCalibration calibration(Indicator dependent, Indicator hedge, double beta) {
+    private static PairTradingCalibration calibration(Instrument dependent, Instrument hedge, double beta) {
         return calibration(dependent, hedge, TimeFrame.D, beta);
     }
 
-    private static PairTradingCalibration calibration(Indicator dependent, Indicator hedge, TimeFrame timeFrame, double beta) {
+    private static PairTradingCalibration calibration(Instrument dependent, Instrument hedge, TimeFrame timeFrame, double beta) {
         return new PairTradingCalibration(dependent, hedge, timeFrame, 0.0, beta, 1.0, 5.0, 0L, 0.8);
     }
 
-    private static PairCandidate candidate(Indicator dependent, Indicator hedge, double beta) {
+    private static PairCandidate candidate(Instrument dependent, Instrument hedge, double beta) {
         return new PairCandidate(calibration(dependent, hedge, beta), 0L);
     }
 
@@ -69,12 +71,19 @@ class StrategyBookTest {
         assertTrue(book.getCandidates().isEmpty());
     }
 
+    /** A/B et B/A portent le même risque : une recalibration qui inverse le sens retrouve la même relation. */
+    @Test
+    @DisplayName("La clé d'une paire ignore le sens de la régression")
+    void keyShouldIgnoreOrientation() {
+        assertEquals(calibration(Indicator.VIX, Indicator.DXY, 2.0).key(), calibration(Indicator.DXY, Indicator.VIX, 0.5).key());
+    }
+
     /** Deux paires partageant le même hedge sont deux relations distinctes. */
     @Test
     @DisplayName("Garde deux paires de même hedge")
     void shouldKeepPairsSharingHedge() {
         book.addCandidate(candidate(Indicator.VIX, Indicator.DXY, 2.0));
-        book.addCandidate(candidate(Indicator.DXY, Indicator.VIX, 0.5));
+        book.addCandidate(candidate(CountryIndex.CAC40, Indicator.DXY, 0.5));
 
         assertEquals(2, book.getCandidates().size());
     }
@@ -152,17 +161,17 @@ class StrategyBookTest {
         assertThrows(IllegalStateException.class, () -> book.close(position(calibration(Indicator.VIX, Indicator.DXY, 2.0))));
     }
 
-    /** VIX/DXY est déjà en position : son candidat est ignoré, DXY/VIX reste candidat. */
+    /** VIX/DXY est déjà en position : son candidat est ignoré, CAC40/DXY reste candidat. */
     @Test
     @DisplayName("Initialise le carnet avec des positions puis des candidats")
     void constructorShouldOpenPositionsThenAddCandidates() {
         StrategyBook<PairTradingCalibration> initialized = new StrategyBook<>(
                 List.of(position(calibration(Indicator.VIX, Indicator.DXY, 2.0))),
-                List.of(candidate(Indicator.VIX, Indicator.DXY, 3.5), candidate(Indicator.DXY, Indicator.VIX, 0.5)));
+                List.of(candidate(Indicator.VIX, Indicator.DXY, 3.5), candidate(CountryIndex.CAC40, Indicator.DXY, 0.5)));
 
         assertEquals(1, initialized.getOpenPositions().size());
         assertEquals(1, initialized.getCandidates().size());
-        assertEquals(Indicator.DXY, initialized.getCandidates().get(0).getCalibration().dependent());
+        assertEquals(CountryIndex.CAC40, initialized.getCandidates().get(0).getCalibration().dependent());
     }
 
     @Test

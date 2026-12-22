@@ -159,8 +159,9 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     }
 
     /**
-     * Teste chaque paire de l'univers sur chaque unité de temps. Une paire retenue sur plusieurs unités de temps ne
-     * donne qu'un candidat, celui de plus haute fiabilité (même {@link PairKey}).
+     * Pour chaque paire de l'univers et chaque unité de temps, teste Engle-Granger dans les deux sens et garde
+     * l'orientation de plus petite p-value ADF (heuristique : le test n'est pas symétrique). Une paire retenue sur
+     * plusieurs unités de temps ne donne qu'un candidat, celui de plus haute fiabilité (même {@link PairKey}).
      */
     @Override
     public List<Candidate<PairTradingCalibration>> screen(DataContext context) {
@@ -186,13 +187,19 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                             y.size(), MIN_SAMPLE_SIZE);
                     continue;
                 }
-                EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
-                if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
+                EngleGrangerResult direct = engleGrangerTest.test(y, x, lagCriterion);
+                EngleGrangerResult reverse = engleGrangerTest.test(x, y, lagCriterion);
+                boolean keepDirect = direct.pValue() <= reverse.pValue();
+                InstrumentPair oriented = keepDirect ? instrumentPair : instrumentPair.reversed();
+                EngleGrangerResult engleGrangerResult = keepDirect ? direct : reverse;
+                log.debug("{} orientationChosen dependent={} hedge={} timeFrame={} pDirect={} pReverse={}", LOG_TAG,
+                        oriented.dependent().getTicker(), oriented.hedge().getTicker(), timeFrame, direct.pValue(), reverse.pValue());
+                if (!isExploitable(engleGrangerResult, oriented, timeFrame)) {
                     continue;
                 }
-                OptionalDouble reliability = reliability(split, instrumentPair, timeFrame, engleGrangerResult);
+                OptionalDouble reliability = reliability(split, oriented, timeFrame, engleGrangerResult);
                 if (reliability.isPresent()) {
-                    PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd(),
+                    PairTradingCalibration calibration = from(engleGrangerResult, oriented, timeFrame, context.getEnd(),
                             reliability.getAsDouble());
                     best.merge(calibration.key(), new PairCandidate(calibration, context.getEnd()), PairTradingStrategy::mostReliable);
                 }
