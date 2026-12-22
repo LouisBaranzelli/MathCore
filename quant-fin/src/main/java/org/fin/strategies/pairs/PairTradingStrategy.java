@@ -173,15 +173,16 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         log.trace("{} screenStart pairs={} timeFrames={}", LOG_TAG, instrumentPairs.size(), context.getTimeFrames().length);
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
         for (TimeFrame timeFrame : context.getTimeFrames()) {
+            // Séries alignées : la taille d'un instrument de l'univers vaut pour toutes les paires de cette unité de temps.
+            int sampleSize = context.getCandleTimeSerie(universe.get(0), timeFrame).size();
+            if (sampleSize < MIN_SAMPLE_SIZE) {
+                log.debug("{} timeFrameSkipped reason=sampleTooShort timeFrame={} size={} minSize={}",
+                        LOG_TAG, timeFrame, sampleSize, MIN_SAMPLE_SIZE);
+                continue;
+            }
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 Vector y = closes(context, instrumentPair.dependent(), timeFrame);
                 Vector x = closes(context, instrumentPair.hedge(), timeFrame);
-                if (y.size() < MIN_SAMPLE_SIZE) {
-                    log.debug("{} pairRejected reason=sampleTooShort dependent={} hedge={} timeFrame={} size={} minSize={}",
-                            LOG_TAG, instrumentPair.dependent().getTicker(), instrumentPair.hedge().getTicker(), timeFrame,
-                            y.size(), MIN_SAMPLE_SIZE);
-                    continue;
-                }
                 EngleGrangerResult engleGrangerResult = engleGrangerTest.test(y, x, lagCriterion);
                 if (!isExploitable(engleGrangerResult, instrumentPair, timeFrame)) {
                     continue;
