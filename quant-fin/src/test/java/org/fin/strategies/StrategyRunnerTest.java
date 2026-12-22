@@ -285,6 +285,11 @@ class StrategyRunnerTest {
         }
 
         @Override
+        public int getSize(TimeFrame timeFrame) {
+            return 0;
+        }
+
+        @Override
         public Set<Instrument> getInstruments() {
             return Set.of();
         }

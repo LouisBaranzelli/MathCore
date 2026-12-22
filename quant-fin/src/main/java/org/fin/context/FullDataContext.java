@@ -24,6 +24,8 @@ public class FullDataContext implements DataContext {
     private static final Logger logger = LoggerFactory.getLogger(FullDataContext.class);
 
     private final Map<Instrument, DataContainer> data = new HashMap<>();
+    /** Taille des séries par unité de temps, calculée une fois après chargement. */
+    private final Map<TimeFrame, Integer> sizes = new HashMap<>();
 
     @Getter
     private final long end;
@@ -33,6 +35,11 @@ public class FullDataContext implements DataContext {
     @Getter
     private final TimeFrame[] timeFrames;
 
+    /**
+     * Charge les instruments sur chaque unité de temps ; un instrument en échec de chargement est ignoré.
+     *
+     * @throws IllegalStateException si les séries chargées n'ont pas la même taille sur une unité de temps
+     */
     public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames) {
 
         logger.info("[CONTEXT] Full Context loading between {} and {} for {} instruments ({}), with: {}",
@@ -57,7 +64,38 @@ public class FullDataContext implements DataContext {
                 logger.warn("[CONTEXT] Failed to load {}: {}", instrument.getLabel(), e.getMessage());
             }
         }
+        for (TimeFrame timeFrame : this.timeFrames) {
+            sizes.put(timeFrame, loadedSize(timeFrame));
+        }
         logger.info("[CONTEXT] End of the loading context - {}", getDescription());
+    }
+
+    /**
+     * Taille commune des séries chargées sur {@code timeFrame}, 0 sans instrument chargé.
+     *
+     * @throws IllegalStateException si les tailles diffèrent : le contrat d'alignement est violé
+     */
+    private int loadedSize(TimeFrame timeFrame) {
+        Set<Integer> loaded = data.values().stream()
+                .map(container -> container.getCandleTimeSerie(timeFrame))
+                .filter(Objects::nonNull)
+                .map(CandleTimeSerie::size)
+                .collect(Collectors.toSet());
+        if (loaded.size() > 1) {
+            logger.error("[CONTEXT] unalignedSeries timeFrame={} sizes={}", timeFrame, loaded);
+            throw new IllegalStateException("series not aligned on " + timeFrame + ": sizes " + loaded);
+        }
+        return loaded.stream().findAny().orElse(0);
+    }
+
+    @Override
+    public int getSize(TimeFrame timeFrame) {
+        Integer size = sizes.get(timeFrame);
+        if (size == null) {
+            logger.error("[CONTEXT] invalidArgument reason=timeFrameNotLoaded timeFrame={}", timeFrame);
+            throw new IllegalArgumentException("time frame not loaded: " + timeFrame);
+        }
+        return size;
     }
 
     @Override

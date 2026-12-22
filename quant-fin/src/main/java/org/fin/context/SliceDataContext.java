@@ -53,6 +53,15 @@ public class SliceDataContext implements DataContext {
         return new SliceCompositeCandleTimeSerie(candleTimeSerie, TimeTools.fromZonedDateTimeToLong(sliceStart), TimeTools.fromZonedDateTimeToLong(sliceEnd));
     }
 
+    /** Vue sur une source : sa taille dépend de ses bornes, lue sur la série d'un instrument (séries alignées). */
+    @Override
+    public int getSize(TimeFrame timeFrame) {
+        Instrument any = getInstruments().stream()
+                .findAny()
+                .orElseThrow(() -> new IllegalStateException("context has no instrument"));
+        return getCandleTimeSerie(any, timeFrame).size();
+    }
+
     @Override
     public long getCurrentTimestamp() {
         return end;
