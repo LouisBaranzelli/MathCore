@@ -178,15 +178,16 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
         Map<Object, Candidate<PairTradingCalibration>> best = new LinkedHashMap<>();
         for (TimeFrame timeFrame : context.getTimeFrames()) {
+            // Séries alignées : la taille d'un instrument de l'univers vaut pour toutes les paires de cette unité de temps.
+            int sampleSize = context.getCandleTimeSerie(universe.get(0), timeFrame).size();
+            if (sampleSize < MIN_SAMPLE_SIZE) {
+                log.debug("{} timeFrameSkipped reason=sampleTooShort timeFrame={} size={} minSize={}",
+                        LOG_TAG, timeFrame, sampleSize, MIN_SAMPLE_SIZE);
+                continue;
+            }
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 Vector y = closes(context, instrumentPair.dependent(), timeFrame);
                 Vector x = closes(context, instrumentPair.hedge(), timeFrame);
-                if (y.size() < MIN_SAMPLE_SIZE) {
-                    log.debug("{} pairRejected reason=sampleTooShort dependent={} hedge={} timeFrame={} size={} minSize={}",
-                            LOG_TAG, instrumentPair.dependent().getTicker(), instrumentPair.hedge().getTicker(), timeFrame,
-                            y.size(), MIN_SAMPLE_SIZE);
-                    continue;
-                }
                 EngleGrangerResult direct = engleGrangerTest.test(y, x, lagCriterion);
                 EngleGrangerResult reverse = engleGrangerTest.test(x, y, lagCriterion);
                 boolean keepDirect = direct.pValue() <= reverse.pValue();
