@@ -7,6 +7,7 @@ import org.series.ZoneIdEnum;
 import org.series.timeserie.TimeFrame;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -32,7 +33,7 @@ public interface DataContext {
                     .map(TimeFrame::getLabel)
                     .collect(Collectors.joining(", "));
 
-            return String.format("Data context: %d companies loaded (%.1f %%), timeframes: %s, start date: %s, end date: %s",
+            return String.format(Locale.ROOT, "Data context: %d companies loaded (%.1f %%), timeframes: %s, start date: %s, end date: %s",
                     getInstruments().size(),
                     getPercentLoaded(),
                     timeframesString,

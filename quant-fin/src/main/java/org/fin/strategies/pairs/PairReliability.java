@@ -37,6 +37,12 @@ public final class PairReliability {
     private static final Logger log = LoggerFactory.getLogger(PairReliability.class);
     private static final String LOG_TAG = "[PAIR RELIABILITY]";
 
+    /**
+     * N de MacKinnon pour l'ADF de contrôle : α, β sont figés par l'estimation, donc le spread de contrôle n'est pas
+     * un résidu de régression ; on teste une seule série, comme une racine unitaire classique (N = 1).
+     */
+    private static final int KNOWN_HEDGE_SERIES_COUNT = 1;
+
     private final AugmentedDickeyFullerTest adf = new AugmentedDickeyFullerTest();
 
     private final double maxDriftSigmas;
@@ -98,7 +104,7 @@ public final class PairReliability {
         }
 
         // 2. ADF de contrôle, en score seulement.
-        double controlPValue = adf.test(controlSpread, DeterministicTerms.NONE, InformationCriterion.BIC, 1).pValue();
+        double controlPValue = adf.test(controlSpread, DeterministicTerms.NONE, InformationCriterion.BIC, KNOWN_HEDGE_SERIES_COUNT).pValue();
 
         // 3. Vitesse.
         double speed = Math.min(1.0, fullAdf.sampleSize() / halfLife / targetHalfLives);
