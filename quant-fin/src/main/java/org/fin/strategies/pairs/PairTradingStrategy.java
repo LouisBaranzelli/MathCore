@@ -18,10 +18,10 @@ import org.statistics.hypothesis.unitroot.EngleGrangerResult;
 import org.statistics.hypothesis.unitroot.EngleGrangerTest;
 import org.statistics.modelselection.InformationCriterion;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 
@@ -158,10 +158,13 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         return universe;
     }
 
+    /**
+     * Teste chaque paire de l'univers sur chaque unité de temps. Une paire retenue sur plusieurs unités de temps ne
+     * donne qu'un candidat, celui de plus haute fiabilité (même {@link PairKey}).
+     */
     @Override
     public List<Candidate<PairTradingCalibration>> screen(DataContext context) {
         Objects.requireNonNull(context, "context must not be null");
-        List<Candidate<PairTradingCalibration>> candidates = new ArrayList<>();
         List<String> missing = universe.stream()
                 .filter(instrument -> !context.getInstruments().contains(instrument))
                 .map(Instrument::getTicker)
@@ -172,6 +175,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         }
         log.trace("{} screenStart pairs={} timeFrames={}", LOG_TAG, instrumentPairs.size(), context.getTimeFrames().length);
         TemporalSplit split = DataContextSplitter.split(context, controlShare);
+        Map<Object, Candidate<PairTradingCalibration>> best = new LinkedHashMap<>();
         for (TimeFrame timeFrame : context.getTimeFrames()) {
             for (InstrumentPair instrumentPair : instrumentPairs) {
                 Vector y = closes(context, instrumentPair.dependent(), timeFrame);
@@ -190,12 +194,19 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
                 if (reliability.isPresent()) {
                     PairTradingCalibration calibration = from(engleGrangerResult, instrumentPair, timeFrame, context.getEnd(),
                             reliability.getAsDouble());
-                    candidates.add(new PairCandidate(calibration, context.getEnd()));
+                    best.merge(calibration.key(), new PairCandidate(calibration, context.getEnd()), PairTradingStrategy::mostReliable);
                 }
             }
         }
+        List<Candidate<PairTradingCalibration>> candidates = List.copyOf(best.values());
         log.debug("{} screenCompleted candidates={}", LOG_TAG, candidates.size());
-        return Collections.unmodifiableList(candidates);
+        return candidates;
+    }
+
+    /** Garde, entre deux candidats d'une même paire (unités de temps différentes), celui de plus haute fiabilité. */
+    private static Candidate<PairTradingCalibration> mostReliable(Candidate<PairTradingCalibration> kept,
+                                                                  Candidate<PairTradingCalibration> other) {
+        return other.getCalibration().reliability() > kept.getCalibration().reliability() ? other : kept;
     }
 
     /**
