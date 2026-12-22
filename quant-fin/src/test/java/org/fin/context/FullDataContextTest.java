@@ -42,7 +42,7 @@ class FullDataContextTest {
                 TimeTools.fromDayStringToLong("2020-01-30", ZoneIdEnum.EUROPE_PARIS),new StubImputationStrategy(), List.of(dataloader),
                 List.of(Stock.TTE, Stock.AI), List.of(TimeFrame.D, TimeFrame.HR));
         assertEquals(100., dataContextInDays.getPercentLoaded());
-        assertEquals("Data context: 2 companies loaded (100,0 %), timeframes: 1 Day, 1 Hour, start date: 2020-01-01T00:00+01:00[Europe/Paris], end date: 2020-01-30T00:00+01:00[Europe/Paris]", dataContextInDays.getDescription());
+        assertEquals("Data context: 2 companies loaded (100.0 %), timeframes: 1 Day, 1 Hour, start date: 2020-01-01T00:00+01:00[Europe/Paris], end date: 2020-01-30T00:00+01:00[Europe/Paris]", dataContextInDays.getDescription());
 
     }
 }
