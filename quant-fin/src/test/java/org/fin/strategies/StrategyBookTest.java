@@ -29,7 +29,11 @@ class StrategyBookTest {
     }
 
     private static PairTradingCalibration calibration(Indicator dependent, Indicator hedge, double beta) {
-        return new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8);
+        return calibration(dependent, hedge, TimeFrame.D, beta);
+    }
+
+    private static PairTradingCalibration calibration(Indicator dependent, Indicator hedge, TimeFrame timeFrame, double beta) {
+        return new PairTradingCalibration(dependent, hedge, timeFrame, 0.0, beta, 1.0, 5.0, 0L, 0.8);
     }
 
     private static PairCandidate candidate(Indicator dependent, Indicator hedge, double beta) {
@@ -43,8 +47,26 @@ class StrategyBookTest {
     @Test
     @DisplayName("La clé d'une paire ignore α, β et la date")
     void keyShouldIgnoreEstimatedParameters() {
-        assertEquals(new PairKey(Indicator.VIX, Indicator.DXY, TimeFrame.D), calibration(Indicator.VIX, Indicator.DXY, 2.0).key());
+        assertEquals(new PairKey(Indicator.VIX, Indicator.DXY), calibration(Indicator.VIX, Indicator.DXY, 2.0).key());
         assertEquals(calibration(Indicator.VIX, Indicator.DXY, 2.0).key(), calibration(Indicator.VIX, Indicator.DXY, 3.5).key());
+    }
+
+    /** Même instruments, même risque : l'unité de temps ne distingue pas deux relations. */
+    @Test
+    @DisplayName("La clé d'une paire ignore l'unité de temps")
+    void keyShouldIgnoreTimeFrame() {
+        assertEquals(calibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 2.0).key(), calibration(Indicator.VIX, Indicator.DXY, TimeFrame.HR, 2.0).key());
+    }
+
+    /** Une position ouverte en D bloque le candidat de la même paire en HR. */
+    @Test
+    @DisplayName("Ignore le candidat d'une autre unité de temps si la paire est en position")
+    void shouldIgnoreCandidateOfOtherTimeFrameWhenInPosition() {
+        book.open(position(calibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 2.0)));
+
+        book.addCandidate(new PairCandidate(calibration(Indicator.VIX, Indicator.DXY, TimeFrame.HR, 2.0), 0L));
+
+        assertTrue(book.getCandidates().isEmpty());
     }
 
     /** Deux paires partageant le même hedge sont deux relations distinctes. */
