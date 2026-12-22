@@ -71,7 +71,7 @@ public record PairTradingCalibration(Instrument dependent,
         }
     }
 
-    /** Identité de la paire : (dependent, hedge), sans α, β, date ni unité de temps (voir {@link PairKey}). */
+    /** Identité de la paire : ses deux instruments, sans sens, α, β, date ni unité de temps (voir {@link PairKey}). */
     @Override
     public PairKey key() {
         return new PairKey(dependent, hedge);
