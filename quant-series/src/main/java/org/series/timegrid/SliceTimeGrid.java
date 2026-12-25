@@ -22,10 +22,7 @@ public final class SliceTimeGrid implements TimeGrid {
      * @param endExcluded index de fin (exclu)
      */
     public SliceTimeGrid(TimeGrid source, int start, int endExcluded) {
-        if (source == null) {
-            log.error("{} invalidArgument reason=nullSource", LOG_TAG);
-            throw new IllegalArgumentException("Source time grid cannot be null");
-        }
+        requireSource(source);
         if (start < 0 || endExcluded <= start || endExcluded > source.size()) {
             log.error("{} invalidArgument reason=invalidBoundaries start={} endExcluded={} sourceSize={}", LOG_TAG, start, endExcluded, source.size());
             throw new IndexOutOfBoundsException(
@@ -42,6 +39,26 @@ public final class SliceTimeGrid implements TimeGrid {
         } else {
             this.source = source;
             this.offset = start;
+        }
+    }
+
+    /**
+     * Vue sur les dates de {@code source} comprises entre {@code start} et {@code end}, bornes incluses. Les bornes
+     * n'ont pas à appartenir à la grille : une plage qui déborde de la source est réduite aux dates existantes.
+     *
+     * @throws IndexOutOfBoundsException si aucune date de la source n'est dans la plage
+     */
+    public static SliceTimeGrid between(TimeGrid source, long start, long end) {
+        requireSource(source);
+        int floor = source.floorIndex(start);
+        boolean startInGrid = floor >= 0 && source.getTimeStamp(floor) == start;
+        return new SliceTimeGrid(source, startInGrid ? floor : floor + 1, source.floorIndex(end) + 1);
+    }
+
+    private static void requireSource(TimeGrid source) {
+        if (source == null) {
+            log.error("{} invalidArgument reason=nullSource", LOG_TAG);
+            throw new IllegalArgumentException("Source time grid cannot be null");
         }
     }
 

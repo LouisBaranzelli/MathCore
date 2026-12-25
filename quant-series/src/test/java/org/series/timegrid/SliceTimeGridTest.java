@@ -97,4 +97,55 @@ class SliceTimeGridTest {
     void shouldBoundNestedSliceByParentSlice() {
         assertThrows(IndexOutOfBoundsException.class, () -> new SliceTimeGrid(slice, 1, 4));
     }
+
+    @ParameterizedTest(name = "[{0}, {1}] -> {2} à {3}")
+    @CsvSource({
+            "2000, 4000, 2000, 4000", // bornes dans la grille, incluses
+            "1500, 4500, 2000, 4000", // bornes entre deux dates
+            "3000, 3000, 3000, 3000", // une seule date
+            "500, 2000, 1000, 2000",  // déborde avant la source
+            "4000, 9999, 4000, 5000"  // déborde après la source
+    })
+    @DisplayName("between garde les dates comprises entre les bornes incluses")
+    void shouldSliceBetweenDates(long start, long end, long expectedFirst, long expectedLast) {
+        SliceTimeGrid result = SliceTimeGrid.between(source, start, end);
+
+        assertEquals(expectedFirst, result.getTimeStamp(0));
+        assertEquals(expectedLast, result.getTimeStamp(result.size() - 1));
+    }
+
+    // Long.MIN_VALUE et Long.MAX_VALUE peuvent servir de « pas de borne » : aucun débordement ne doit se produire.
+    @Test
+    @DisplayName("between accepte les valeurs extrêmes de long comme bornes ouvertes")
+    void shouldAcceptExtremeBounds() {
+        assertEquals(5, SliceTimeGrid.between(source, Long.MIN_VALUE, Long.MAX_VALUE).size());
+    }
+
+    @Test
+    @DisplayName("between sur une vue ne sort pas de cette vue")
+    void shouldStayInsideParentSlice() {
+        SliceTimeGrid result = SliceTimeGrid.between(slice, 1000L, 5000L);
+
+        assertEquals(3, result.size());
+        assertEquals(2000L, result.getTimeStamp(0));
+        assertEquals(4000L, result.getTimeStamp(2));
+    }
+
+    @ParameterizedTest(name = "[{0}, {1}]")
+    @CsvSource({
+            "6000, 7000", // après la source
+            "100, 900",   // avant la source
+            "2100, 2900", // entre deux dates
+            "4000, 2000"  // bornes inversées
+    })
+    @DisplayName("between rejette une plage sans aucune date")
+    void shouldRejectRangeWithoutDates(long start, long end) {
+        assertThrows(IndexOutOfBoundsException.class, () -> SliceTimeGrid.between(source, start, end));
+    }
+
+    @Test
+    @DisplayName("between rejette une source nulle")
+    void shouldRejectNullSourceInBetween() {
+        assertThrows(IllegalArgumentException.class, () -> SliceTimeGrid.between(null, 1000L, 2000L));
+    }
 }
