@@ -8,8 +8,11 @@ import org.slf4j.LoggerFactory;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 public final class TimeGridFactory {
 
@@ -72,6 +75,71 @@ public final class TimeGridFactory {
 
         int size = TimeTools.getNumberValuesStartingFromEndBetween(start, end, timeFrame, validDate, zoneId); // start included
         return TimeGridFactory.create(end, size, validDate, timeFrame, zoneId);
+    }
+
+    /**
+     * Grille formée de toutes les dates présentes dans au moins une des grilles, triées et sans doublon.
+     * <p>
+     * Deux dates ne sont communes que si elles désignent le même instant : des bougies journalières calées sur
+     * minuit dans des fuseaux différents doivent d'abord être ramenées à une date commune.
+     */
+    public static TimeGrid union(Collection<? extends TimeGrid> grids) {
+        validateGrids(grids);
+        log.trace("{} unionStart grids={}", LOG_TAG, grids.size());
+        long[] dates = datesPresentInAtLeast(1, grids);
+        log.debug("{} unionCompleted size={}", LOG_TAG, dates.length);
+        return new IrregularTimeGrid(dates);
+    }
+
+    /**
+     * Grille formée des seules dates présentes dans toutes les grilles. Même remarque que pour {@link #union} sur
+     * les fuseaux.
+     *
+     * @throws IllegalArgumentException si les grilles n'ont aucune date commune
+     */
+    public static TimeGrid intersection(Collection<? extends TimeGrid> grids) {
+        validateGrids(grids);
+        log.trace("{} intersectionStart grids={}", LOG_TAG, grids.size());
+        long[] dates = datesPresentInAtLeast(grids.size(), grids);
+        if (dates.length == 0) {
+            log.error("{} invalidArgument reason=noCommonDate grids={}", LOG_TAG, grids.size());
+            throw new IllegalArgumentException("Time grids have no date in common");
+        }
+        log.debug("{} intersectionCompleted size={}", LOG_TAG, dates.length);
+        return new IrregularTimeGrid(dates);
+    }
+
+    /**
+     * Dates triées présentes dans au moins {@code minGrids} grilles. Une grille ne contient jamais deux fois la même
+     * date : après le tri, le nombre de répétitions d'une date est donc le nombre de grilles qui la contiennent.
+     */
+    private static long[] datesPresentInAtLeast(int minGrids, Collection<? extends TimeGrid> grids) {
+        long[] sorted = grids.stream()
+                .flatMapToLong(grid -> IntStream.range(0, grid.size()).mapToLong(grid::getTimeStamp))
+                .sorted()
+                .toArray();
+
+        long[] kept = new long[sorted.length];
+        int size = 0;
+        int occurrences = 0;
+        for (int i = 0; i < sorted.length; i++) {
+            occurrences = i > 0 && sorted[i] == sorted[i - 1] ? occurrences + 1 : 1;
+            if (occurrences == minGrids) {
+                kept[size++] = sorted[i];
+            }
+        }
+        return Arrays.copyOf(kept, size);
+    }
+
+    private static void validateGrids(Collection<? extends TimeGrid> grids) {
+        if (grids == null || grids.isEmpty()) {
+            log.error("{} invalidArgument reason=nullOrEmptyGrids", LOG_TAG);
+            throw new IllegalArgumentException("At least one time grid is required");
+        }
+        if (grids.stream().anyMatch(Objects::isNull)) {
+            log.error("{} invalidArgument reason=nullGrid", LOG_TAG);
+            throw new IllegalArgumentException("Time grids cannot contain null");
+        }
     }
 
 }

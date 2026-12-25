@@ -1,0 +1,31 @@
+package org.fin.calendar;
+
+import org.series.TimeTools;
+import org.series.timeserie.TimeFrame;
+
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
+/** Dates de bougies comparables entre instruments de fuseaux différents. */
+public final class CandleTimestamps {
+
+    private CandleTimestamps() {
+    }
+
+    /**
+     * Date commune à tous les fuseaux (epoch secondes). Une bougie {@code D} ou {@code WK} désigne un jour civil, pas
+     * un instant : sa date locale est placée à minuit UTC. Une bougie intraday désigne un instant et reste inchangée.
+     * <p>
+     * À n'appliquer qu'une fois, sur la date locale d'origine. Le résultat {@code D} ou {@code WK} se lit ensuite en
+     * UTC : relu à New York, minuit UTC tombe la veille.
+     *
+     * @param zoneId fuseau de l'instrument
+     */
+    public static long toCommonTimestamp(long timestamp, TimeFrame timeFrame, ZoneId zoneId) {
+        return switch (timeFrame) {
+            case D, WK -> TimeTools.fromZonedDateTimeToLong(
+                    TimeTools.fromLongToZonedDateTime(timestamp, zoneId).toLocalDate().atStartOfDay(ZoneOffset.UTC));
+            case MI, MI5, MI15, MI30, HR -> timestamp;
+        };
+    }
+}
