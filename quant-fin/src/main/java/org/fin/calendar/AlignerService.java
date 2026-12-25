@@ -17,7 +17,11 @@ public class AlignerService {
     }
 
     public static Predicate<Long> getValidDatePredicateBasedOnAligner(Instrument instrument, TimeFrame timeFrame){
-        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
+        return getValidDatePredicateBasedOnAligner(instrument, timeFrame, instrument.getZoneIdEnum().getZoneId());
+    }
+
+    /** Variante pour des dates lues dans {@code zoneId} plutôt que dans le fuseau de l'instrument. */
+    public static Predicate<Long> getValidDatePredicateBasedOnAligner(Instrument instrument, TimeFrame timeFrame, ZoneId zoneId){
         TimeFrameAligner timeFrameAligner = AlignerService.get(instrument);
         return (Long date) -> Objects.equals(
                 TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrameAligner.alignFloor(TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrame)

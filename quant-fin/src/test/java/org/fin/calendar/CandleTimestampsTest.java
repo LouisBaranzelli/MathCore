@@ -57,6 +57,13 @@ class CandleTimestampsTest {
         assertEquals(timestamp, CandleTimestamps.toCommonTimestamp(timestamp, timeFrame, ZoneId.of("Europe/Paris")));
     }
 
+    @ParameterizedTest(name = "{0} se lit dans {1}")
+    @CsvSource({"D, Z", "WK, Z", "HR, America/New_York", "MI5, America/New_York"})
+    @DisplayName("Une date commune se lit en UTC en D et WK, dans le fuseau de l'instrument en intraday")
+    void shouldGiveReadingZone(TimeFrame timeFrame, String expected) {
+        assertEquals(ZoneId.of(expected), CandleTimestamps.readingZone(timeFrame, ZoneId.of("America/New_York")));
+    }
+
     @Test
     @DisplayName("Les grilles journalières de Paris et New York se fusionnent en une date par jour")
     void shouldMakeDailyGridsMergeable() {

@@ -1,6 +1,7 @@
 package org.fin.context;
 
 import org.fin.calendar.AlignerService;
+import org.fin.calendar.CandleTimestamps;
 
 import lombok.Getter;
 import org.fin.instruments.Instrument;
@@ -50,7 +51,9 @@ public class SliceDataContext implements DataContext {
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
         ZonedDateTime sliceStart = AlignerService.get(instrument).alignFloor(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame);
         ZonedDateTime sliceEnd = AlignerService.get(instrument).alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame);
-        return new SliceCompositeCandleTimeSerie(candleTimeSerie, TimeTools.fromZonedDateTimeToLong(sliceStart), TimeTools.fromZonedDateTimeToLong(sliceEnd));
+        return new SliceCompositeCandleTimeSerie(candleTimeSerie,
+                CandleTimestamps.toCommonTimestamp(TimeTools.fromZonedDateTimeToLong(sliceStart), timeFrame, zoneId),
+                CandleTimestamps.toCommonTimestamp(TimeTools.fromZonedDateTimeToLong(sliceEnd), timeFrame, zoneId));
     }
 
     /** Vue sur une source : sa taille dépend de ses bornes, lue sur la série d'un instrument (séries alignées). */

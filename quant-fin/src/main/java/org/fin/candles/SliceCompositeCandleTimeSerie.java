@@ -3,11 +3,14 @@ package org.fin.candles;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.math.vector.Vector;
+import org.fin.calendar.CandleTimestamps;
 import org.fin.instruments.Instrument;
 import org.series.TimeTools;
 import org.series.timeserie.DoubleTimeSerie;
 import org.series.timeserie.SliceDoubleTimeSerie;
 import org.series.timeserie.TimeFrame;
+
+import java.time.ZonedDateTime;
 
 @Getter
 public class SliceCompositeCandleTimeSerie implements CandleTimeSerie {
@@ -42,10 +45,10 @@ public class SliceCompositeCandleTimeSerie implements CandleTimeSerie {
         }
 
         if (foundStart == -1) {
-            throw new IllegalArgumentException("Timestamp de début (" + timestampStart + ": " + TimeTools.fromLongToZonedDateTime(timestampStart, source.getInstrument().getZoneIdEnum().getZoneId()) + ") introuvable.");
+            throw new IllegalArgumentException("Timestamp de début (" + timestampStart + ": " + readable(source, timestampStart) + ") introuvable.");
         }
         if (foundEnd == -1) {
-            throw new IllegalArgumentException("Timestamp de fin (" + timestampEnd + ": " + TimeTools.fromLongToZonedDateTime(timestampStart, source.getInstrument().getZoneIdEnum().getZoneId()) + ") introuvable.");
+            throw new IllegalArgumentException("Timestamp de fin (" + timestampEnd + ": " + readable(source, timestampEnd) + ") introuvable.");
         }
         if (foundStart > foundEnd) {
             throw new IllegalArgumentException("Le timestamp de début doit être inférieur ou égal au timestamp de fin.");
@@ -58,6 +61,11 @@ public class SliceCompositeCandleTimeSerie implements CandleTimeSerie {
             Mais l'index de fin est exclusif (d'ou le +1)
         */
         this.indexEnd = foundEnd + 1;
+    }
+
+    private static ZonedDateTime readable(CandleTimeSerie source, long timestamp) {
+        return TimeTools.fromLongToZonedDateTime(timestamp,
+                CandleTimestamps.readingZone(source.getTimeFrame(), source.getInstrument().getZoneIdEnum().getZoneId()));
     }
 
     @Override

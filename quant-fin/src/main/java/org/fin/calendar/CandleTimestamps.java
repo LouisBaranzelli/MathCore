@@ -28,4 +28,12 @@ public final class CandleTimestamps {
             case MI, MI5, MI15, MI30, HR -> timestamp;
         };
     }
+
+    /** Fuseau dans lequel lire une date commune : UTC en {@code D} et {@code WK}, celui de l'instrument en intraday. */
+    public static ZoneId readingZone(TimeFrame timeFrame, ZoneId instrumentZone) {
+        return switch (timeFrame) {
+            case D, WK -> ZoneOffset.UTC;
+            case MI, MI5, MI15, MI30, HR -> instrumentZone;
+        };
+    }
 }
