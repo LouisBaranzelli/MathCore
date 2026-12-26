@@ -31,9 +31,9 @@ class CommonGridTest {
     private static final Instrument LONDON = new TestInstrument("LONDON", ZoneIdEnum.EUROPE_LONDON);
     private static final long FIVE_DAYS = 5 * 86_400;
 
-    // 20 jours ouvrés, du lundi 06/02/2023 au vendredi 03/03/2023 : une date vaut 5 %.
+    // 20 jours ouvrés, du lundi 06/02/2023 au vendredi 03/03/2023, clôturé le samedi à 0 h UTC : une date vaut 5 %.
     private static final long START = utc("2023-02-03T12:00:00");
-    private static final long END = utc("2023-03-03T12:00:00");
+    private static final long END = utc("2023-03-04T00:00:00");
 
     private record TestInstrument(String getTicker, ZoneIdEnum getZoneIdEnum) implements Instrument {
         @Override

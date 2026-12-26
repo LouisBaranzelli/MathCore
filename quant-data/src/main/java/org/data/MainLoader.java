@@ -31,7 +31,7 @@ public class MainLoader {
 
 
         long start = TimeTools.fromDayStringToLong("2020-01-02", ZoneIdEnum.EUROPE_PARIS);
-        long end = TimeTools.fromDayStringToLong("2026-07-10", ZoneIdEnum.EUROPE_PARIS);
+        long end = TimeTools.fromDayStringToLong("2026-07-11", ZoneIdEnum.UTC); // clôture de la bougie D du vendredi 10
         DataLoader csvLoader = new CsvInstrumentDataBase(new File(dirCsv).toPath());
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(csvLoader, (DataSaver) csvLoader);
         ImputationStrategy imputationStrategy = new StubImputationStrategy();

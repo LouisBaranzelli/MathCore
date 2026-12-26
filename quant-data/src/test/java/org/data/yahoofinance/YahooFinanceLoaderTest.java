@@ -160,7 +160,7 @@ class YahooFinanceLoaderTest {
         // Given
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         long start = TimeTools.fromDayStringToLong("2026-08-11", zone);
-        long end = TimeTools.fromDayStringToLong("2026-08-15", zone);
+        long end = TimeTools.fromDayStringToLong("2026-08-17", ZoneIdEnum.UTC); // clôture de la semaine du vendredi 14
 
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(loaderCsv, (DataSaver) loaderCsv);
         ImputationStrategy imputationStrategy = new StubImputationStrategy();
@@ -195,7 +195,7 @@ class YahooFinanceLoaderTest {
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         // Attention si date trop ancienne data à la minute non disponible et fait échouer les tests
         long start = TimeTools.fromDateTimeStringToLong("2026-10-23T10:30:00", zone);
-        long end = TimeTools.fromDateTimeStringToLong("2026-10-23T15:30:00", zone);
+        long end = TimeTools.fromDateTimeStringToLong("2026-10-23T16:30:00", zone); // en HR, bougies clôturées de 11 h à 15 h
 
         DataLoader csvLoader = new CsvInstrumentDataBase(tempDir);
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(csvLoader, (DataSaver) csvLoader);

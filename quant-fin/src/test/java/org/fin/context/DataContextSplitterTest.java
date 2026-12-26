@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Tests de {@link DataContextSplitter} : aucune bougie de test ne doit porter d'information
  * en estimation, quelle que soit l'unité de temps.
- * Contexte : du 20/02/2023 au 24/02/2023 (Paris), bougies journalières et horaires du DummyDataLoader.
+ * Contexte : du 20/02/2023 au 25/02/2023 à minuit (Paris), bougies journalières et horaires du DummyDataLoader.
  * Coupure au 22/02/2023 à 14 h : la bougie journalière du 22 est à cheval et ne doit être nulle part.
  */
 @DisplayName("Découpage chronologique d'un contexte")
@@ -38,7 +38,7 @@ class DataContextSplitterTest {
     @BeforeEach
     void setUp() throws DataContextException {
         long start = TimeTools.fromDateTimeStringToLong("2023-02-20T00:00:00", ZoneIdEnum.EUROPE_PARIS);
-        long end = TimeTools.fromDateTimeStringToLong("2023-02-24T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        long end = TimeTools.fromDateTimeStringToLong("2023-02-25T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         context = new FullDataContext(start, end, new StubImputationStrategy(), List.of(new DummyDataLoader()),
                 List.of(Stock.AI), List.of(TimeFrame.D, TimeFrame.HR));
         splitAt = TimeTools.fromDateTimeStringToLong("2023-02-22T14:00:00", ZoneIdEnum.EUROPE_PARIS);
@@ -81,6 +81,15 @@ class DataContextSplitterTest {
         assertEquals(day23, testPeriod.getTimestamp(0));
     }
 
+    /** Fin du contexte le 25 à minuit à Paris, soit 23 h UTC le 24 : la bougie du 24 est encore ouverte. */
+    @Test
+    @DisplayName("Le test journalier s'arrête à la dernière bougie clôturée à la fin du contexte")
+    void dailyTestShouldEndWithLastClosedCandle() {
+        CandleTimeSerie testPeriod = DataContextSplitter.split(context, splitAt).test().getCandleTimeSerie(Stock.AI, TimeFrame.D);
+
+        assertEquals(utc("2023-02-23T00:00:00"), testPeriod.getTimestamp(testPeriod.size() - 1));
+    }
+
     /** Toutes unités confondues : la fin de la dernière bougie d'estimation précède l'ouverture de la première de test. */
     @Test
     @DisplayName("Aucune bougie journalière d'estimation ne se termine après l'ouverture d'une bougie horaire de test")
@@ -115,9 +124,9 @@ class DataContextSplitterTest {
         assertEquals(utc("2023-02-24T00:00:00"), testPeriod.getTimestamp(0));
     }
 
-    /** Vendredis 03, 10, 17 et 24/02/2023. */
+    /** Vendredis 03, 10, 17 et 24/02/2023 ; la dernière semaine se clôture le lundi 27 à 0 h UTC. */
     private static FullDataContext weeklyContext() throws DataContextException {
-        return new FullDataContext(paris("2023-02-03T00:00:00"), paris("2023-02-24T00:00:00"), new StubImputationStrategy(),
+        return new FullDataContext(paris("2023-02-03T00:00:00"), utc("2023-02-27T00:00:00"), new StubImputationStrategy(),
                 List.of(new DummyDataLoader()), List.of(Stock.AI), List.of(TimeFrame.WK));
     }
 
@@ -145,13 +154,13 @@ class DataContextSplitterTest {
         assertEquals(context.getEnd(), split.test().getEnd());
     }
 
-    /** 4 jours, 25 % finaux : coupure au 23/02 à minuit. */
+    /** 5 jours, 20 % finaux : coupure au 24/02 à minuit. */
     @Test
     @DisplayName("Calcule la coupure à partir d'une part de la durée")
     void shouldSplitByShare() {
-        long day23 = TimeTools.fromDateTimeStringToLong("2023-02-23T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        long day24 = paris("2023-02-24T00:00:00");
 
-        assertEquals(day23, DataContextSplitter.split(context, 0.25).splitAt());
+        assertEquals(day24, DataContextSplitter.split(context, 0.2).splitAt());
     }
 
     @ParameterizedTest(name = "share = {0}")
