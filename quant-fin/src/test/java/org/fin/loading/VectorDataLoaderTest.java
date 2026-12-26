@@ -1,5 +1,6 @@
 package org.fin.loading;
 
+import org.fin.context.DataContextException;
 import org.fin.context.FullDataContext;
 import org.fin.instruments.Stock;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +50,7 @@ class VectorDataLoaderTest {
 
     @Test
     @DisplayName("Le contexte restitue exactement le vecteur chargé")
-    void contextShouldReturnLoadedVector() throws LoadingException {
+    void contextShouldReturnLoadedVector() throws DataContextException {
         long start = VectorDataLoader.startFor(Stock.AI, TimeFrame.D, end, 10);
         FullDataContext context = new FullDataContext(start, end, new LastObservationCarriedForwardStrategy(1L, 0.0), List.of(loader),
                 List.of(Stock.AI), List.of(TimeFrame.D));

@@ -23,7 +23,6 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Paris, New York et Tokyo dans un même contexte : en D et WK, les séries doivent porter les mêmes dates au
@@ -76,7 +75,7 @@ class MultiZoneDataContextTest {
 
     // À midi UTC, il est le même jour dans les trois villes. Du vendredi 06/01/2023 au vendredi 24/02/2023.
     @BeforeEach
-    void setUp() {
+    void setUp() throws DataContextException {
         context = contextBetween(utc("2023-01-06T12:00:00"), utc("2023-02-24T12:00:00"));
     }
 
@@ -131,17 +130,20 @@ class MultiZoneDataContextTest {
         assertEquals(utc("2023-01-20T00:00:00"), estimation.getCandleTimeSerie(PARIS, TimeFrame.D).getTimestamp(0));
     }
 
-    // Limite connue : à minuit à Paris, il est encore la veille à New York, qui a donc une bougie de moins en fin de contexte.
+    // À minuit à Paris, il est encore la veille à New York : la bougie du 24 n'est pas commune, elle est écartée.
     @Test
-    @DisplayName("Des bornes qui ne tombent pas le même jour partout donnent des séries de tailles différentes, rejetées")
-    void shouldRejectBoundsFallingOnDifferentLocalDays() {
+    @DisplayName("Des bornes qui tombent un jour différent selon le fuseau sont ramenées aux dates communes")
+    void shouldKeepCommonDatesWhenBoundsFallOnDifferentLocalDays() throws DataContextException {
         long start = TimeTools.fromDayStringToLong("2023-02-06", ZoneIdEnum.EUROPE_PARIS);
         long end = TimeTools.fromDayStringToLong("2023-02-24", ZoneIdEnum.EUROPE_PARIS);
 
-        assertThrows(IllegalStateException.class, () -> contextBetween(start, end));
+        FullDataContext bounded = contextBetween(start, end);
+
+        assertSameDates(bounded, TimeFrame.D);
+        assertEquals(utc("2023-02-23T00:00:00"), last(bounded.getCandleTimeSerie(PARIS, TimeFrame.D)));
     }
 
-    private static FullDataContext contextBetween(long start, long end) {
+    private static FullDataContext contextBetween(long start, long end) throws DataContextException {
         return new FullDataContext(start, end, new StubImputationStrategy(), List.of(new LocalDatesLoader()),
                 List.of(PARIS, NEW_YORK, TOKYO), List.of(TimeFrame.D, TimeFrame.WK));
     }

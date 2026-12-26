@@ -2,7 +2,6 @@ package org.fin.context;
 
 import org.fin.instruments.Stock;
 import org.fin.loading.DummyDataLoader;
-import org.fin.loading.LoadingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ class DataContextTest {
     private FullDataContext context;
 
     @BeforeEach
-    void setUp() throws LoadingException {
+    void setUp() throws DataContextException {
         long start = TimeTools.fromDateTimeStringToLong("2023-02-20T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         long end = TimeTools.fromDateTimeStringToLong("2023-02-24T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         context = new FullDataContext(start, end, new StubImputationStrategy(), List.of(new DummyDataLoader()),

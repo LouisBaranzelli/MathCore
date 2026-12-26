@@ -58,7 +58,7 @@ public class SliceDataContext implements DataContext {
     public CandleTimeSerie getCandleTimeSerie(Instrument instrument, TimeFrame timeFrame) {
         CandleTimeSerie candleTimeSerie = source.getCandleTimeSerie(instrument, timeFrame);
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        ZonedDateTime sliceStart = AlignerService.get(instrument).alignFloor(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame);
+        ZonedDateTime sliceStart = AlignerService.get().alignFloor(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame);
         long first = CandleTimestamps.toCommonTimestamp(TimeTools.fromZonedDateTimeToLong(sliceStart), timeFrame, zoneId);
         int last = CandleTimeGrid.of(candleTimeSerie).lastClosedIndex(end);
         if (last == -1 || candleTimeSerie.getTimestamp(last) < first) {

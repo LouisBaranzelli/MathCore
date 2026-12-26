@@ -65,7 +65,7 @@ public final class VectorDataLoader implements DataLoader {
     /** Dates valides de la grille de {@code instrument} dans [start, end], croissantes. */
     public static List<Long> validDates(Instrument instrument, TimeFrame timeFrame, long start, long end) {
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner aligner = AlignerService.get(instrument);
+        TimeFrameAligner aligner = AlignerService.get();
         Predicate<Long> valid = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
         List<Long> dates = new ArrayList<>();
         ZonedDateTime cursor = aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame);
@@ -83,7 +83,7 @@ public final class VectorDataLoader implements DataLoader {
     /** Début tel que [start, end] contienne exactement {@code count} dates valides : la {@code count}-ième en partant de la fin. */
     public static long startFor(Instrument instrument, TimeFrame timeFrame, long end, int count) {
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner aligner = AlignerService.get(instrument);
+        TimeFrameAligner aligner = AlignerService.get();
         Predicate<Long> valid = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
         ZonedDateTime cursor = aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame);
         int found = 0;

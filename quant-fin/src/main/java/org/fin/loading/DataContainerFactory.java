@@ -10,17 +10,31 @@ import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
 import org.fin.candles.CompositeCandleTimeSerie;
 import org.series.InvalidTimeSerieException;
+import org.series.TimeTools;
 import org.series.imputation.ImputationStrategy;
+import org.series.timegrid.TimeFrameAligner;
 import org.series.timegrid.TimeGrid;
 import org.series.timeserie.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.function.Predicate;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class DataContainerFactory {
+
+    private static final Logger log = LoggerFactory.getLogger(DataContainerFactory.class);
+    private static final String LOG_TAG = "[DATA CONTAINER FACTORY]";
+
+    /** Part maximale des dates de la grille que l'imputation peut compléter, par instrument et par unité de temps. */
+    public static final double MAX_COMPLETED_SHARE = 0.05;
 
     private final DataLoader[] dataLoaders;
     private final ImputationStrategy imputationStrategy;
@@ -30,18 +44,27 @@ public class DataContainerFactory {
         this.imputationStrategy = imputationStrategy;
     }
 
-    public  DataContainer create(Instrument instrument, Map<TimeFrame, TimeGrid> timeGrids) throws LoadingException {
+    /**
+     * Charge {@code instrument} entre {@code start} et {@code end} et pose ses séries sur les grilles fournies.
+     *
+     * @param timeGrids grille de chaque unité de temps, en dates communes (voir {@link CandleTimestamps})
+     * @throws IncompleteDataException si plus de {@link #MAX_COMPLETED_SHARE} des dates d'une grille manquent, ou si
+     *                                 l'imputation ne peut pas compléter une date
+     * @throws LoadingException        si aucun loader ne répond
+     */
+    public  DataContainer create(long start, long end, Instrument instrument, Map<TimeFrame, TimeGrid> timeGrids) throws LoadingException {
         DataContainer dataContainer = new DataContainer(instrument);
         for (TimeFrame timeFrame : timeGrids.keySet()) {
 
             ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-//            TimeFrameAligner aligner = AlignerService.get(instrument);
-//            long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
-//            long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
+            TimeGrid grid = timeGrids.get(timeFrame);
+            TimeFrameAligner aligner = AlignerService.get();
+            long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
+            long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
 
             // Les loaders travaillent en heure locale ; la conversion en dates communes se fait ici, une seule fois.
             ZoneId gridZone = CandleTimestamps.readingZone(timeFrame, zoneId);
-            List<Candle> candles = useLoaders(instrument, timeFrame, timeGrids.get(timeFrame).getTimeStamp(0), timeGrids.get(timeFrame).getTimeStamp(timeGrids.get(timeFrame).size() - 1));
+            List<Candle> candles = useLoaders(instrument, timeFrame, roundStart, roundEnd);
 
             Observation[] opens = new Observation[candles.size()];
             Observation[] closes = new Observation[candles.size()];
@@ -57,44 +80,41 @@ public class DataContainerFactory {
                 lows[i] = new RawObservation(dateTime, candles.get(i).low(), gridZone);
                 volumes[i] = new RawObservation(dateTime, candles.get(i).volume(), gridZone);
             }
-            Predicate<Long> timeGridValidDatePredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
+            checkCompletedShare(instrument, timeFrame, closes, grid);
+            TimeSeriesAligner seriesAligner = new TimeSeriesAligner(imputationStrategy);
 
             try {
-                DoubleTimeSerie openTs = TimeSeriesFactory.create(opens,
-                        imputationStrategy,
-                        timeFrame,
-                        timeGridValidDatePredicate
-                );
-
-                DoubleTimeSerie closeTs = TimeSeriesFactory.create(closes,
-                        imputationStrategy,
-                        timeFrame,
-                        timeGridValidDatePredicate);
-
-                DoubleTimeSerie highsTs = TimeSeriesFactory.create(highs,
-                        imputationStrategy,
-                        timeFrame,
-                        timeGridValidDatePredicate);
-
-                DoubleTimeSerie lowsTs = TimeSeriesFactory.create(lows,
-                        imputationStrategy,
-                        timeFrame,
-                        timeGridValidDatePredicate);
-
-                DoubleTimeSerie volumeTs = TimeSeriesFactory.create(volumes,
-                        imputationStrategy,
-                        timeFrame,
-                        timeGridValidDatePredicate);
+                DoubleTimeSerie openTs = seriesAligner.align(opens, grid);
+                DoubleTimeSerie closeTs = seriesAligner.align(closes, grid);
+                DoubleTimeSerie highsTs = seriesAligner.align(highs, grid);
+                DoubleTimeSerie lowsTs = seriesAligner.align(lows, grid);
+                DoubleTimeSerie volumeTs = seriesAligner.align(volumes, grid);
 
                 CandleTimeSerie candleTimeSerie = new CompositeCandleTimeSerie(instrument, timeFrame, openTs, highsTs, lowsTs, closeTs, volumeTs);
                 dataContainer.addData(candleTimeSerie);
             } catch (InvalidTimeSerieException e) {
-                throw new LoadingException(e.getMessage());
+                throw new IncompleteDataException(String.format("%s %s: %s", instrument.getTicker(), timeFrame, e.getMessage()));
             }
 
         }
         return  dataContainer;
     }
+
+    /** Seule une bougie datée exactement comme la grille compte comme présente. */
+    private static void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException {
+        Set<Long> available = Arrays.stream(observations).map(Observation::getDateTime).collect(Collectors.toSet());
+        long completed = IntStream.range(0, grid.size()).filter(i -> !available.contains(grid.getTimeStamp(i))).count();
+        double share = (double) completed / grid.size();
+        if (share > MAX_COMPLETED_SHARE) {
+            log.error("{} tooManyMissingDates ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
+            throw new IncompleteDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
+                    instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * MAX_COMPLETED_SHARE));
+        }
+        if (completed > 0) {
+            log.warn("{} datesCompleted ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
+        }
+    }
+
     private List<Candle> useLoaders(Instrument instrument, TimeFrame timeFrame, long start, long end) throws LoadingException {
         List<Candle> outputs = new ArrayList<>();
         StringBuilder stringBuilder = new StringBuilder();

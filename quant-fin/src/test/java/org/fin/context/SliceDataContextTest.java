@@ -26,7 +26,7 @@ class SliceDataContextTest {
 
         @Test
         @DisplayName("Devrait charger correctement le contexte parent et extraire la sous-tranche")
-        void shouldCreateFullAndSliceDataContextCorrectly() {
+        void shouldCreateFullAndSliceDataContextCorrectly() throws DataContextException {
             // Given 01 Janvier 2020: Mercredi
             DataLoader dataloader = new DummyDataLoader();
             long startFull = TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS);
@@ -85,7 +85,7 @@ class SliceDataContextTest {
         // Vendredi 17/01/2020 à 14h : le mélange D et HR ne doit montrer que ce qui est clôturé à cet instant.
         @Test
         @DisplayName("À 14h, montre la bougie de 13h et la journée de la veille, pas la journée en cours")
-        void shouldNotExposeOpenCandlesAcrossTimeFrames() {
+        void shouldNotExposeOpenCandlesAcrossTimeFrames() throws DataContextException {
             FullDataContext full = new FullDataContext(
                     TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
                     TimeTools.fromDayStringToLong("2020-01-30", ZoneIdEnum.EUROPE_PARIS),
@@ -102,7 +102,7 @@ class SliceDataContextTest {
 
         @Test
         @DisplayName("Rejette une tranche trop courte pour contenir une bougie clôturée")
-        void shouldRejectSliceWithoutClosedCandle() {
+        void shouldRejectSliceWithoutClosedCandle() throws DataContextException {
             FullDataContext full = new FullDataContext(
                     TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
                     TimeTools.fromDayStringToLong("2020-01-30", ZoneIdEnum.EUROPE_PARIS),
@@ -116,7 +116,7 @@ class SliceDataContextTest {
 
         @Test
         @DisplayName("Devrait lever une IllegalArgumentException si la date de debut du slice est hors bornes")
-        void shouldThrowExceptionWhenSliceStartIsBeforeParentStart() {
+        void shouldThrowExceptionWhenSliceStartIsBeforeParentStart() throws DataContextException {
             DataLoader dataloader = new DummyDataLoader();
             FullDataContext dataContextInDays = new FullDataContext(
                     TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
@@ -136,7 +136,7 @@ class SliceDataContextTest {
 
         @Test
         @DisplayName("Devrait lever une IllegalArgumentException si la date de fin du slice est hors bornes")
-        void shouldThrowExceptionWhenSliceEndIsAfterParentEnd() {
+        void shouldThrowExceptionWhenSliceEndIsAfterParentEnd() throws DataContextException {
             DataLoader dataloader = new DummyDataLoader();
             FullDataContext dataContextInDays = new FullDataContext(
                     TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
