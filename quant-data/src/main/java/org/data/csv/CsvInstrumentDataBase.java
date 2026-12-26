@@ -7,6 +7,7 @@ import org.data.SavingException;
 import org.fin.loading.LoadingException;
 import org.fin.calendar.TickEnum;
 import org.fin.calendar.TickService;
+import org.fin.instruments.GeographicInstrument;
 import org.fin.instruments.Instrument;
 import org.fin.candles.Candle;
 import org.fin.calendar.AlignerService;
@@ -154,15 +155,22 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
         return t -> seen.add(keyExtractor.apply(t));
     }
 
-    private String getCsvFileName(Instrument instrument, String complement){
-        return instrument.getLabel() + complement + ".csv";
+    /**
+     * Nom du fichier : « nom_pays période.csv », par exemple « Airbus_FR 1 Day.csv ».
+     * Le pays distingue les cotations d'une même société (Airbus à Paris et à Francfort).
+     * Un instrument sans pays garde son seul nom.
+     */
+    private static String getCsvFileName(Instrument instrument, TimeFrame timeFrame) {
+        String name = instrument instanceof GeographicInstrument geographic
+                ? instrument.getLabel() + "_" + geographic.getCountry().name()
+                : instrument.getLabel();
+        return name + " " + timeFrame.getLabel() + ".csv";
     }
 
     private Path getCsvPath(Instrument instrument, TimeFrame timeFrame) throws IOException {
         Files.createDirectories(rootPath);
 
-        String endStr = timeFrame == TimeFrame.D ? timeFrame.getLabel() : " " + timeFrame.getLabel();
-        File csvFile = new File(rootPath.toFile(), getCsvFileName(instrument, endStr));
+        File csvFile = new File(rootPath.toFile(), getCsvFileName(instrument, timeFrame));
         csvFile.createNewFile();
         return csvFile.toPath();
     }

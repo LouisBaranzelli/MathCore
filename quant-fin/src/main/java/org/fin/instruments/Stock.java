@@ -4,7 +4,7 @@ import lombok.Getter;
 import org.series.ZoneIdEnum;
 
 @Getter
-public enum Stock implements Purchasable{
+public enum Stock implements GeographicInstrument {
     AC("AC.PA", "Accor", Field.HOTELS_RESTAURANTS_LEISURE, Country.FR, Currency.EUR, ZoneIdEnum.EUROPE_PARIS),
     AI("AI.PA", "Air Liquide", Field.CHEMICALS, Country.FR, Currency.EUR, ZoneIdEnum.EUROPE_PARIS),
     AIR("AIR.PA", "Airbus", Field.AEROSPACE_DEFENSE, Country.FR, Currency.EUR, ZoneIdEnum.EUROPE_PARIS),
