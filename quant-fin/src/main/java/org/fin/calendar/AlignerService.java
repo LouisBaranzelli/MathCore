@@ -2,13 +2,17 @@ package org.fin.calendar;
 
 import org.fin.instruments.Instrument;
 import org.series.TimeTools;
+import org.series.timegrid.IrregularTimeGrid;
 import org.series.timegrid.TimeFrameAligner;
+import org.series.timegrid.TimeGrid;
+import org.series.timegrid.TimeGridFactory;
 import org.series.timeserie.TimeFrame;
 
 import java.time.DayOfWeek;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 public class AlignerService {
 
@@ -22,5 +26,21 @@ public class AlignerService {
         return (Long date) -> Objects.equals(
                 TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrameAligner.alignFloor(TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrame)
         );
+    }
+
+    /**
+     * Dates théoriques des bougies de {@code instrument} entre {@code start} et {@code end}, en dates communes à tous
+     * les fuseaux (voir {@link CandleTimestamps}). Elles viennent du calendrier, pas des données : une bougie absente
+     * des données reste donc une date à compléter.
+     */
+    public static TimeGrid getExpectedGrid(Instrument instrument, TimeFrame timeFrame, long start, long end){
+        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
+        TimeFrameAligner aligner = AlignerService.get();
+        long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
+        long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
+        TimeGrid local = TimeGridFactory.create(roundStart, roundEnd, getValidDatePredicateBasedOnAligner(instrument, timeFrame), timeFrame, zoneId);
+        return new IrregularTimeGrid(IntStream.range(0, local.size())
+                .mapToLong(i -> CandleTimestamps.toCommonTimestamp(local.getTimeStamp(i), timeFrame, zoneId))
+                .toArray());
     }
 }

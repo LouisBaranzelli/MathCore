@@ -8,6 +8,7 @@ import org.fin.calendar.TickService;
 import org.fin.instruments.Stock;
 import org.fin.candles.Candle;
 import org.fin.loading.DataLoader;
+import org.fin.context.DataContextException;
 import org.fin.context.FullDataContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -140,7 +141,7 @@ class YahooFinanceLoaderTest {
 
     @Test
     @DisplayName("Devrait charger les données de week avec des données manquante pour les jours")
-    void shouldLoadWeekWithWmissingThrewAmputation() throws LoadingException {
+    void shouldLoadWeekWithWmissingThrewAmputation() throws LoadingException, DataContextException {
 
         long start = TimeTools.fromDayStringToLong("2026-07-01", ZoneIdEnum.EUROPE_PARIS);
         long end = TimeTools.fromDayStringToLong("2026-08-10", ZoneIdEnum.EUROPE_PARIS); // dans ce chargement le Vendredi 31 est manquant
@@ -155,7 +156,7 @@ class YahooFinanceLoaderTest {
 
     @Test
     @DisplayName("Devrait utiliser les données 'WEEK' pour la fréquence 'DAY'")
-    void shouldUseWeekDataAlsoForDayTick() throws LoadingException {
+    void shouldUseWeekDataAlsoForDayTick() throws LoadingException, DataContextException {
         // Given
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         long start = TimeTools.fromDayStringToLong("2026-08-11", zone);
@@ -190,7 +191,7 @@ class YahooFinanceLoaderTest {
     @ParameterizedTest
     @EnumSource(TimeFrame.class)
     @DisplayName("Devrait charger correctement les données pour chaque TimeFrame")
-    void shouldLoadDataForEveryTimeFrame(TimeFrame timeFrame) throws LoadingException {
+    void shouldLoadDataForEveryTimeFrame(TimeFrame timeFrame) throws LoadingException, DataContextException {
 
         if (TickService.getTick(timeFrame).equals(TickEnum.DAY)){
             return;

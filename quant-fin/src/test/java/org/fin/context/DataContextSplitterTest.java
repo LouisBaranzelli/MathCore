@@ -2,7 +2,6 @@ package org.fin.context;
 
 import org.fin.loading.DummyDataLoader;
 
-import org.fin.loading.LoadingException;
 import org.fin.instruments.Stock;
 import org.fin.candles.CandleTimeSerie;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +36,7 @@ class DataContextSplitterTest {
     private long splitAt;
 
     @BeforeEach
-    void setUp() throws LoadingException {
+    void setUp() throws DataContextException {
         long start = TimeTools.fromDateTimeStringToLong("2023-02-20T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         long end = TimeTools.fromDateTimeStringToLong("2023-02-24T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         context = new FullDataContext(start, end, new StubImputationStrategy(), List.of(new DummyDataLoader()),
@@ -100,7 +99,7 @@ class DataContextSplitterTest {
      */
     @Test
     @DisplayName("Garde en estimation la dernière semaine terminée avant la coupure")
-    void weeklyEstimationShouldEndWithLastCompleteWeek() throws LoadingException {
+    void weeklyEstimationShouldEndWithLastCompleteWeek() throws DataContextException {
         CandleTimeSerie estimation = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).estimation()
                 .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
 
@@ -109,7 +108,7 @@ class DataContextSplitterTest {
 
     @Test
     @DisplayName("Exclut du test la semaine à cheval sur la coupure")
-    void weeklyTestShouldStartWithFirstWeekAfterSplit() throws LoadingException {
+    void weeklyTestShouldStartWithFirstWeekAfterSplit() throws DataContextException {
         CandleTimeSerie testPeriod = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).test()
                 .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
 
@@ -117,7 +116,7 @@ class DataContextSplitterTest {
     }
 
     /** Vendredis 03, 10, 17 et 24/02/2023. */
-    private static FullDataContext weeklyContext() throws LoadingException {
+    private static FullDataContext weeklyContext() throws DataContextException {
         return new FullDataContext(paris("2023-02-03T00:00:00"), paris("2023-02-24T00:00:00"), new StubImputationStrategy(),
                 List.of(new DummyDataLoader()), List.of(Stock.AI), List.of(TimeFrame.WK));
     }

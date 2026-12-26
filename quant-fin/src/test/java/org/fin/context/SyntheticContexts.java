@@ -43,8 +43,12 @@ public final class SyntheticContexts {
         closes.forEach((instrument, values) -> loader.put(instrument, TimeFrame.D, values));
         Instrument first = closes.keySet().iterator().next();
         long start = VectorDataLoader.startFor(first, TimeFrame.D, END, size);
-        return new FullDataContext(start, END, new LastObservationCarriedForwardStrategy(1L, 0.0), List.of(loader),
-                new ArrayList<>(closes.keySet()), List.of(TimeFrame.D));
+        try {
+            return new FullDataContext(start, END, new LastObservationCarriedForwardStrategy(1L, 0.0), List.of(loader),
+                    new ArrayList<>(closes.keySet()), List.of(TimeFrame.D));
+        } catch (DataContextException e) {
+            throw new IllegalStateException("synthetic data must be complete", e);
+        }
     }
 
     /** x marche aléatoire ; y = α + β·x + u, u AR(1) de paramètres φ, σ = 1. */

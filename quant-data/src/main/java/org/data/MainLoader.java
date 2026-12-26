@@ -7,6 +7,7 @@ import org.fin.instruments.Country;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.loading.DataLoader;
+import org.fin.context.DataContextException;
 import org.fin.context.FullDataContext;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
@@ -21,7 +22,7 @@ import java.util.List;
 
 public class MainLoader {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws DataContextException {
 
         Country country = Country.BE;
         String dirCsv = "C:\\Users\\baran\\Documents\\csv_files";

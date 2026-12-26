@@ -5,7 +5,6 @@ import org.fin.loading.DummyDataLoader;
 import org.fin.context.FullDataContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.fin.loading.LoadingException;
 import org.fin.instruments.Stock;
 import org.fin.candles.CandleTimeSerie;
 import org.series.TimeTools;
@@ -21,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FullDataContextTest {
     @Test
     @DisplayName("Devrait charger les données depuis le premier Dataloader s'il réussit")
-    void shouldLoadFromPrimaryDataloaderWhenSuccessful() throws LoadingException {
+    void shouldLoadFromPrimaryDataloaderWhenSuccessful() throws DataContextException {
 
         long start = TimeTools.fromDateTimeStringToLong("2023-02-23T00:00:00", ZoneIdEnum.EUROPE_PARIS);
         long end = TimeTools.fromDateTimeStringToLong("2023-02-24T00:00:00", ZoneIdEnum.EUROPE_PARIS);
