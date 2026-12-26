@@ -14,7 +14,6 @@ import org.fin.loading.DataLoader;
 
 import org.math.common.MathUtil;
 import org.series.TimeTools;
-import org.series.timegrid.TimeFrameAligner;
 import org.series.timeserie.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,8 +23,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -69,11 +66,21 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
 
     public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame, Predicate<Long> validDates) throws LoadingException {
         logger.debug(logLoading(start, end, instrument, timeFrame));
-        List<Candle> candles = loadAll(instrument, timeFrame);
-        // pour les timeframes mois/week end comme on charge les jours on aura necessairement plus de données que nécessaire
-        if (timeFrame.equals(TimeFrame.WK)){
-            candles = toWeekly(candles, instrument);
+        if (timeFrame != TimeFrame.WK) {
+            return select(loadAll(instrument, timeFrame), start, end, instrument, timeFrame, validDates);
         }
+        try {
+            return select(loadAll(instrument, timeFrame), start, end, instrument, timeFrame, validDates);
+        } catch (LoadingException e) {
+            // Fichier hebdomadaire absent ou insuffisant sur la période : on construit les semaines avec les bougies journalières.
+            logger.debug("[LOADER] - {} - weekly file not usable for {}, using daily candles instead: {}", getLabel(), instrument.getLabel(), e.getMessage());
+            List<Candle> weekly = WeeklyCandleAggregator.aggregate(loadAll(instrument, TimeFrame.D), instrument);
+            return select(weekly, start, end, instrument, timeFrame, validDates);
+        }
+    }
+
+    /** Bougies de la période demandée. Lève une exception si trop de dates manquent ou si la fin n'est pas atteinte. */
+    private List<Candle> select(List<Candle> candles, long start, long end, Instrument instrument, TimeFrame timeFrame, Predicate<Long> validDates) throws LoadingException {
         if (candles.isEmpty()){
             logger.warn("[LOADER] - {} - No data data available for {} / {}", getLabel(), instrument.getLabel(), timeFrame.getLabel());
             throw new LoadingException(String.format("(%s) No data available for %s, %s.",
@@ -117,27 +124,6 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
         return candles;
     }
 
-    /**
-     * Garde la bougie du dernier jour ouvré de chaque semaine et la date du vendredi, même férié (voir
-     * {@link TimeFrameAligner#alignFloor}). Une semaine sans cette bougie est absente du résultat : elle sera complétée
-     * par l'imputation.
-     */
-    private static List<Candle> toWeekly(List<Candle> candles, Instrument instrument) {
-        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner aligner = AlignerService.get();
-        // Bougies triées : si le fichier contient aussi une bougie datée du vendredi férié (WK de Yahoo), elle l'emporte.
-        Map<Long, Candle> weekly = new TreeMap<>();
-        for (Candle candle : candles) {
-            ZonedDateTime day = TimeTools.fromLongToZonedDateTime(candle.timestamp(), zoneId);
-            ZonedDateTime endOfWeek = day.with(TemporalAdjusters.nextOrSame(aligner.getLastDayOfWeek()));
-            if (day.equals(endOfWeek) || day.equals(aligner.ensureValidDayGoingBack(endOfWeek))) {
-                long date = TimeTools.fromZonedDateTimeToLong(endOfWeek);
-                weekly.put(date, Candle.ofPrice(instrument, date, candle.open(), candle.high(), candle.low(), candle.close(), candle.volume()));
-            }
-        }
-        return List.copyOf(weekly.values());
-    }
-
     @Override
     public String getLabel() {
         return "CSV database";
@@ -175,7 +161,7 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
     private Path getCsvPath(Instrument instrument, TimeFrame timeFrame) throws IOException {
         Files.createDirectories(rootPath);
 
-        String endStr = TickService.getTick(timeFrame) == TickEnum.DAY ? TimeFrame.D.getLabel() : " " + timeFrame.getLabel();
+        String endStr = timeFrame == TimeFrame.D ? timeFrame.getLabel() : " " + timeFrame.getLabel();
         File csvFile = new File(rootPath.toFile(), getCsvFileName(instrument, endStr));
         csvFile.createNewFile();
         return csvFile.toPath();
