@@ -16,6 +16,7 @@ import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -26,6 +27,7 @@ public class YahooFinanceLoader implements DataLoader {
 
     private final DataSaver[] savers;
     private final DataLoader defaultLoader;
+    private final Clock clock;
     private static Logger logger = LoggerFactory.getLogger(YahooFinanceLoader.class);
     private static final int REST_TIME = 500; // délai d'attente en ms pour ne pas surcharcher l'API
 
@@ -34,6 +36,12 @@ public class YahooFinanceLoader implements DataLoader {
     }
 
     public YahooFinanceLoader(DataLoader defaultLoader, DataSaver... savers) {
+        this(Clock.systemUTC(), defaultLoader, savers);
+    }
+
+    /** @param clock heure actuelle, qui détermine les bougies terminées, donc enregistrables */
+    YahooFinanceLoader(Clock clock, DataLoader defaultLoader, DataSaver... savers) {
+        this.clock = clock;
         this.savers = savers;
         this.defaultLoader = defaultLoader;
     }
@@ -197,13 +205,25 @@ public class YahooFinanceLoader implements DataLoader {
         return "Loader Yahoo-Finance";
     }
 
+    /**
+     * Enregistre les bougies terminées. Une bougie en cours a un prix provisoire : enregistrée, elle serait relue plus tard
+     * comme une clôture.
+     */
     @Override
     public void onSuccessLoading(Instrument instrument, TimeFrame timeFrame, List<Candle> candles) {
         logger.debug("[LOADER] - LOADING SUCCEED - {} ({}): {}", instrument.getLabel(), timeFrame.getLabel(), getLabel());
-        if (this.savers != null){
+        long now = TimeTools.fromInstantToLong(clock.instant());
+        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
+        List<Candle> closed = candles.stream()
+                .filter(candle -> YahooFinanceTimeService.isClosed(candle.timestamp(), timeFrame, zoneId, now))
+                .toList();
+        if (closed.size() < candles.size()) {
+            logger.debug("[LOADER] - {} - open candles not saved for {} ({}): {}", getLabel(), instrument.getLabel(), timeFrame.getLabel(), candles.size() - closed.size());
+        }
+        if (this.savers != null && !closed.isEmpty()){
             Arrays.stream(this.savers).forEach(s -> {
                 try {
-                    s.save(instrument, timeFrame, candles);
+                    s.save(instrument, timeFrame, closed);
                 } catch (SavingException e) {
                     logger.warn("[LOADER] Failed to save {} with {}", instrument.getLabel(), s.getLabel());
                 }

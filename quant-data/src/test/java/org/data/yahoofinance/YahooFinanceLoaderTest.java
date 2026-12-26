@@ -101,18 +101,18 @@ class YahooFinanceLoaderTest {
         @DisplayName("Devrait réutiliser les données enregistrées dans le cache CSV")
         void shouldPersistAndRetrieveFromCsvCache() throws LoadingException {
             long start = TimeTools.fromDayStringToLong("2026-08-03", parisZone);
-            long end7th = TimeTools.fromDayStringToLong("2026-08-10", parisZone);
-            long end6th = TimeTools.fromDayStringToLong("2026-08-07", parisZone);
+            long end7th = TimeTools.fromDayStringToLong("2026-08-07", parisZone);
+            long end6th = TimeTools.fromDayStringToLong("2026-08-06", parisZone);
 
             List<Candle> initialCandles = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.D);
             Candle candle7th = initialCandles.get(initialCandles.size() - 1);
             Candle candle6th = initialCandles.get(initialCandles.size() - 2);
 
             // Rechargement depuis le cache
-            List<Candle> cached7th = loaderCsv.load(start, end7th, Stock.TTE, TimeFrame.D);
+            List<Candle> cached7th = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.D);
             assertEquals(candle7th, cached7th.get(cached7th.size() - 1));
 
-            List<Candle> cached6th = loaderCsv.load(start, end6th, Stock.TTE, TimeFrame.D);
+            List<Candle> cached6th = yahooFinanceLoader.load(start, end6th, Stock.TTE, TimeFrame.D);
             assertEquals(candle6th, cached6th.get(cached6th.size() - 1));
         }
 
@@ -135,7 +135,7 @@ class YahooFinanceLoaderTest {
 
             // Vérifie que la lecture Weekly consomme la donnée altérée du CSV
             List<Candle> weeklyCandles = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.WK);
-            assertEquals(injectedCandle, weeklyCandles.get(weeklyCandles.size() - 1));
+            assertEquals(injectedCandle.close(), weeklyCandles.getLast().close());
         }
     }
 
@@ -155,8 +155,8 @@ class YahooFinanceLoaderTest {
     }
 
     @Test
-    @DisplayName("Devrait utiliser les données 'WEEK' pour la fréquence 'DAY'")
-    void shouldUseWeekDataAlsoForDayTick() throws LoadingException, DataContextException {
+    @DisplayName("Les données 'WEEK' ne servent pas pour la fréquence 'DAY'")
+    void shouldNotUseWeekDataForDayTick() throws LoadingException, DataContextException {
         // Given
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         long start = TimeTools.fromDayStringToLong("2026-08-11", zone);
@@ -180,12 +180,8 @@ class YahooFinanceLoaderTest {
         assertEquals(1, ticks.size());
 //        la donnée est time stampé du 10 Aoutmais la valeur recu est celle du 14 Aout (Daily) mais time stampé au Lundi du debut de semaine
 
-
-        // When
-        ticks = loaderCsv.load(startFriday, endFriday, Stock.TTE, TimeFrame.D);
-
-        // Then
-        assertEquals(1, ticks.size());
+        // When / Then
+        assertThrows(LoadingException.class, () -> loaderCsv.load(startFriday, endFriday, Stock.TTE, TimeFrame.D));
     }
 
     @ParameterizedTest
@@ -198,8 +194,8 @@ class YahooFinanceLoaderTest {
         }
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         // Attention si date trop ancienne data à la minute non disponible et fait échouer les tests
-        long start = TimeTools.fromDateTimeStringToLong("2026-12-23T10:30:00", zone);
-        long end = TimeTools.fromDateTimeStringToLong("2026-12-23T15:30:00", zone);
+        long start = TimeTools.fromDateTimeStringToLong("2026-10-23T10:30:00", zone);
+        long end = TimeTools.fromDateTimeStringToLong("2026-10-23T16:30:00", zone); // en HR, bougies clôturées de 11 h à 15 h
 
         DataLoader csvLoader = new CsvInstrumentDataBase(tempDir);
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(csvLoader, (DataSaver) csvLoader);

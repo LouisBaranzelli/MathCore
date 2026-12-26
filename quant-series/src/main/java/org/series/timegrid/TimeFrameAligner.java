@@ -83,16 +83,12 @@ public interface TimeFrameAligner {
         return midnight;
     }
 
+    /**
+     * Une semaine est toujours datée de {@link #getLastDayOfWeek}, même férié : ses dates restent espacées de 7 jours et
+     * ne dépendent pas du calendrier.
+     */
     private ZonedDateTime alignWeek(ZonedDateTime dt) {
-        ZonedDateTime midnight = dt.with(LocalTime.MIDNIGHT);
-        ZonedDateTime nextOrSameEndOfWeekMidnight = midnight.with(TemporalAdjusters.nextOrSame(getLastDayOfWeek()));
-        ZonedDateTime endOfCurrentWeek = ensureValidDayGoingBack(nextOrSameEndOfWeekMidnight);
-
-        if (!midnight.isBefore(endOfCurrentWeek)) {
-            return endOfCurrentWeek;
-        }
-        ZonedDateTime endOfPreviousWeek = nextOrSameEndOfWeekMidnight.minusWeeks(1);
-        return ensureValidDayGoingBack(endOfPreviousWeek);
+        return dt.with(LocalTime.MIDNIGHT).with(TemporalAdjusters.previousOrSame(getLastDayOfWeek()));
     }
 
 

@@ -42,7 +42,7 @@ class SliceDataContextTest {
             );
 
             // Then : Vérification du contexte parent
-            int expectedDailyFullSize =21;       // hors samedi et dimanche et le 1er esr ferié, 30 inclus car présent
+            int expectedDailyFullSize = 19; // du 2 au 28, hors week-ends : à minuit à Paris (23h UTC), la bougie du 29 est encore ouverte
             int expectedHourlyFullSize = 20 * (8 + 1); // 9h-17h les 2 bornes incluse
             int expected5minlyFullSize = 20 * (8 * 12 + 1);
 

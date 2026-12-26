@@ -276,25 +276,28 @@ class StandardFinancialBusinessDayAlignerTest {
         }
 
         @Test
-        @DisplayName("Semaine clôturée le Vendredi car férié (Vendredi 25 Décembre 2026) -> Clôture avancée au Vendredi 25 Décembre 00:00")
+        @DisplayName("Semaine finissant un Vendredi férié (25 Décembre 2026) -> reste datée du Vendredi 25 Décembre 00:00")
         void testWeekEndingOnFridayHoliday() {
             // Le 25 Décembre 2026 est un Vendredi (férié fixe dans TimeUtils).
             // Interrogation le Samedi 26 Décembre 2026 (après la clôture de la semaine)
             ZonedDateTime saturdayAfterFridayHoliday = ZonedDateTime.of(2026, 12, 26, 14, 0, 0, 0, UTC);
             ZonedDateTime result = aligner.alignFloor(saturdayAfterFridayHoliday, TimeFrame.WK);
 
-            // Comme le Vendredi 25 est férié, la semaine de cotation s'arrête le Jeudi 24 à 23:59:59.
-            // getEndOfLastBusinessDay(saturday) recule jusqu'au Jeudi 24 Décembre 00:00:00.
+            // La cotation s'arrête le Jeudi 24, mais la semaine garde la date du Vendredi.
             assertEquals(2026, result.getYear());
             assertEquals(12, result.getMonthValue());
-            assertEquals(24, result.getDayOfMonth());
+            assertEquals(25, result.getDayOfMonth());
             assertEquals(0, result.getHour());
 
             ZonedDateTime fridayAfterFridayHoliday = ZonedDateTime.of(2026, 12, 25, 14, 0, 0, 0, UTC);
             result = aligner.alignFloor(fridayAfterFridayHoliday, TimeFrame.WK);
-            assertEquals(24, result.getDayOfMonth());
+            assertEquals(25, result.getDayOfMonth());
             assertEquals(0, result.getHour());
 
+            // Jeudi 24 : la semaine n'a pas atteint son Vendredi, on renvoie la précédente.
+            ZonedDateTime thursday = ZonedDateTime.of(2026, 12, 24, 14, 0, 0, 0, UTC);
+            result = aligner.alignFloor(thursday, TimeFrame.WK);
+            assertEquals(18, result.getDayOfMonth());
         }
     }
 }

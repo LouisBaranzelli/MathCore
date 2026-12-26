@@ -1,6 +1,7 @@
 package org.data.csv;
 
 import org.fin.loading.LoadingException;
+import org.fin.instruments.Indicator;
 import org.fin.instruments.Stock;
 import org.fin.candles.Candle;
 import org.fin.calendar.AlignerService;
@@ -9,10 +10,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.timeserie.TimeFrame;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -171,6 +175,131 @@ class CsvInstrumentDataBaseTest {
         List<Candle> reloadedWeekly = csvDataBase.load(day1, endWeek, Stock.TTE, TimeFrame.WK, AlignerService.getValidDatePredicateBasedOnAligner(Stock.TTE, TimeFrame.WK));
 
         assertEquals(2, reloadedWeekly.size());
+    }
+
+    // Vendredi 25/12/2026 férié : la dernière bougie journalière de la semaine est celle du jeudi 24.
+    @Test
+    @DisplayName("Une semaine finissant un vendredi férié est datée du vendredi, avec la clôture du jeudi")
+    void shouldDateWeekOnFridayHoliday() throws LoadingException {
+        long previousFriday = TimeTools.fromDayStringToLong("2026-12-18", zoneId);
+        long christmas = TimeTools.fromDayStringToLong("2026-12-25", zoneId);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(
+                flatCandle("2026-12-18", 18), flatCandle("2026-12-21", 21), flatCandle("2026-12-22", 22),
+                flatCandle("2026-12-23", 23), flatCandle("2026-12-24", 24)));
+
+        List<Candle> weekly = csvDataBase.load(previousFriday, christmas, Stock.TTE, TimeFrame.WK);
+
+        assertEquals(List.of(previousFriday, christmas), weekly.stream().map(Candle::timestamp).toList());
+        assertEquals(List.of(18.0, 24.0), weekly.stream().map(Candle::close).toList());
+    }
+
+    // Données arrêtées au mercredi : son prix ne doit pas passer pour la clôture de la semaine.
+    @Test
+    @DisplayName("Une semaine sans la bougie de son dernier jour ouvré n'est pas fabriquée")
+    void shouldNotBuildIncompleteWeek() {
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-12-18", 18), flatCandle("2026-12-23", 23)));
+
+        assertThrows(LoadingException.class, () -> csvDataBase.load(TimeTools.fromDayStringToLong("2026-12-18", zoneId),
+                TimeTools.fromDayStringToLong("2026-12-25", zoneId), Stock.TTE, TimeFrame.WK));
+    }
+
+    // Semaine du 9 au 13/02/2026 : ouverture du lundi, clôture du vendredi, extrêmes au milieu de la semaine.
+    @Test
+    @DisplayName("Sans fichier hebdomadaire, la semaine est construite avec toutes ses bougies journalières")
+    void shouldBuildWeekFromAllDays() throws LoadingException {
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(
+                candle("2026-02-09", 10, 12, 9, 11, 100), candle("2026-02-10", 11, 20, 10, 12, 200),
+                candle("2026-02-11", 12, 13, 5, 12, 300), candle("2026-02-12", 12, 14, 11, 13, 400),
+                candle("2026-02-13", 13, 15, 12, 14, 500)));
+        long friday = TimeTools.fromDayStringToLong("2026-02-13", zoneId);
+
+        List<Candle> weekly = csvDataBase.load(friday, friday, Stock.TTE, TimeFrame.WK);
+
+        assertEquals(1, weekly.size());
+        assertCandle(candle("2026-02-13", 10, 20, 5, 14, 1500), weekly.getFirst());
+    }
+
+    @Test
+    @DisplayName("Sauvegarder une semaine ne modifie pas la bougie journalière du vendredi, et inversement")
+    void shouldKeepWeeklyAndDailyApart() throws LoadingException {
+        Candle day = candle("2026-02-13", 13, 15, 12, 14, 500);
+        Candle week = candle("2026-02-13", 10, 20, 5, 14, 1500);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(day));
+        csvDataBase.save(Stock.TTE, TimeFrame.WK, List.of(week));
+
+        assertCandle(day, csvDataBase.load(day.timestamp(), day.timestamp(), Stock.TTE, TimeFrame.D).getFirst());
+        assertCandle(week, csvDataBase.load(day.timestamp(), day.timestamp(), Stock.TTE, TimeFrame.WK).getFirst());
+    }
+
+    // Le fichier hebdomadaire s'arrête au 13/02, les bougies journalières vont jusqu'au 20/02.
+    @Test
+    @DisplayName("Un fichier hebdomadaire trop court laisse la place aux bougies journalières")
+    void shouldUseDailyCandlesWhenWeeklyFileIsTooShort() throws LoadingException {
+        csvDataBase.save(Stock.TTE, TimeFrame.WK, List.of(flatCandle("2026-02-13", 1)));
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-02-13", 13), flatCandle("2026-02-20", 20)));
+
+        List<Candle> weekly = csvDataBase.load(TimeTools.fromDayStringToLong("2026-02-13", zoneId),
+                TimeTools.fromDayStringToLong("2026-02-20", zoneId), Stock.TTE, TimeFrame.WK);
+
+        assertEquals(List.of(13.0, 20.0), weekly.stream().map(Candle::close).toList());
+    }
+
+    // Fausse bougie du 25/12, laissée dans les anciens fichiers par une sauvegarde hebdomadaire.
+    @Test
+    @DisplayName("Une bougie journalière datée d'un jour férié n'entre pas dans la semaine")
+    void shouldIgnoreCandleOnHoliday() throws LoadingException {
+        long christmas = TimeTools.fromDayStringToLong("2026-12-25", zoneId);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-12-24", 24), candle("2026-12-25", 1, 99, 1, 50, 5000)));
+
+        assertCandle(flatCandle("2026-12-25", 24), csvDataBase.load(christmas, christmas, Stock.TTE, TimeFrame.WK).getFirst());
+    }
+
+    // Airbus est coté à Paris et à Francfort sous le même nom : un fichier commun mélangerait les deux cours.
+    @Test
+    @DisplayName("Deux cotations d'une même société dans deux pays ont chacune leur fichier")
+    void shouldSeparateListingsByCountry() throws LoadingException {
+        Candle paris = flatCandle("2026-02-13", 180);
+        Candle frankfurt = flatCandle("2026-02-13", 181);
+        csvDataBase.save(Stock.AIR, TimeFrame.D, List.of(paris));
+        csvDataBase.save(Stock.AIR_DE, TimeFrame.D, List.of(frankfurt));
+
+        assertCandle(paris, csvDataBase.loadAll(Stock.AIR, TimeFrame.D).getFirst());
+        assertCandle(frankfurt, csvDataBase.loadAll(Stock.AIR_DE, TimeFrame.D).getFirst());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"D, Airbus_FR 1 Day.csv", "WK, Airbus_FR 1 Week.csv", "HR, Airbus_FR 1 Hour.csv"})
+    @DisplayName("Le fichier porte le nom de l'action, son pays et la période")
+    void shouldNameFileAfterLabelAndCountry(TimeFrame timeFrame, String fileName) {
+        csvDataBase.save(Stock.AIR, timeFrame, List.of(flatCandle("2026-02-13", 180)));
+
+        assertTrue(Files.exists(tempDir.resolve(fileName)));
+    }
+
+    @Test
+    @DisplayName("Un instrument sans pays garde son seul nom")
+    void shouldNameFileAfterLabelWithoutCountry() {
+        csvDataBase.save(Indicator.VIX, TimeFrame.D, List.of(flatCandle("2026-02-13", 18)));
+
+        assertTrue(Files.exists(tempDir.resolve("CBOE Volatility Index 1 Day.csv")));
+    }
+
+    private static void assertCandle(Candle expected, Candle actual) {
+        assertAll(
+                () -> assertEquals(expected.timestamp(), actual.timestamp()),
+                () -> assertEquals(expected.open(), actual.open()),
+                () -> assertEquals(expected.high(), actual.high()),
+                () -> assertEquals(expected.low(), actual.low()),
+                () -> assertEquals(expected.close(), actual.close()),
+                () -> assertEquals(expected.volume(), actual.volume()));
+    }
+
+    private Candle candle(String day, double open, double high, double low, double close, double volume) {
+        return Candle.ofPrice(Stock.TTE, TimeTools.fromDayStringToLong(day, zoneId), open, high, low, close, volume);
+    }
+
+    private Candle flatCandle(String day, double price) {
+        return Candle.ofPrice(Stock.TTE, TimeTools.fromDayStringToLong(day, zoneId), price, price, price, price, 1.0);
     }
 
 

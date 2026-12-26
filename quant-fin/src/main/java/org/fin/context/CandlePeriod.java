@@ -1,7 +1,7 @@
 package org.fin.context;
 
 import org.fin.calendar.CandleTimestamps;
-import org.fin.calendar.FinancialTimeFrameAligner;
+import org.series.timegrid.TimeFrameAligner;
 
 import org.series.TimeTools;
 import org.series.timeserie.TimeFrame;
@@ -15,7 +15,7 @@ import java.time.temporal.TemporalAdjusters;
 /**
  * Période calendaire couverte par une bougie, indépendamment de la date qui l'étiquette.
  * L'étiquette n'est pas toujours l'ouverture : une bougie hebdomadaire est datée du vendredi
- * (voir {@link FinancialTimeFrameAligner}). On suppose seulement que l'étiquette tombe dans la période.
+ * (voir {@link TimeFrameAligner}). On suppose seulement que l'étiquette tombe dans la période.
  * Intraday : [t, t + durée[ ; jour : le jour civil de t ; semaine : la semaine lundi-lundi contenant t.
  * <p>
  * Jours et semaines sont lus en UTC, comme leurs étiquettes (voir {@link CandleTimestamps}) : une coupure sépare ainsi

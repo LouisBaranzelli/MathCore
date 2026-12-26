@@ -23,8 +23,8 @@ import java.util.random.RandomGeneratorFactory;
  */
 public final class SyntheticContexts {
 
-    /** Fin commune des contextes : vendredi 27/12/2024, minuit (Paris). */
-    public static final long END = TimeTools.fromDateTimeStringToLong("2024-12-27T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+    /** Fin commune des contextes : samedi 28/12/2024 à 0 h UTC, quand la bougie du vendredi 27 se clôture. */
+    public static final long END = TimeTools.fromDateTimeStringToLong("2024-12-28T00:00:00", ZoneIdEnum.UTC);
     /** Point de départ des marches aléatoires, assez loin de 0 pour garder des prix positifs. */
     public static final double START_PRICE = 100.0;
 
