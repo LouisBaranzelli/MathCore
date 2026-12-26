@@ -193,6 +193,21 @@ class CsvInstrumentDataBaseTest {
         assertEquals(List.of(18.0, 24.0), weekly.stream().map(Candle::close).toList());
     }
 
+    // Vendredi saint 03/04/2026 : New York est fermé, la semaine se termine avec la bougie du jeudi 2.
+    @Test
+    @DisplayName("Une semaine américaine finissant le Vendredi saint se construit avec la clôture du jeudi")
+    void shouldBuildUsWeekEndingOnGoodFriday() throws LoadingException {
+        ZoneIdEnum newYork = ZoneIdEnum.AMERICA_NEW_YORK;
+        long goodFriday = TimeTools.fromDayStringToLong("2026-04-03", newYork);
+        csvDataBase.save(Stock.AAPL, TimeFrame.D, List.of("2026-03-30", "2026-03-31", "2026-04-01", "2026-04-02").stream()
+                .map(day -> Candle.ofAny(Stock.AAPL, TimeTools.fromDayStringToLong(day, newYork), 1, 1, 1, 1, 0))
+                .toList());
+
+        List<Candle> weekly = csvDataBase.load(goodFriday, goodFriday, Stock.AAPL, TimeFrame.WK);
+
+        assertEquals(List.of(goodFriday), weekly.stream().map(Candle::timestamp).toList());
+    }
+
     // Données arrêtées au mercredi : son prix ne doit pas passer pour la clôture de la semaine.
     @Test
     @DisplayName("Une semaine sans la bougie de son dernier jour ouvré n'est pas fabriquée")

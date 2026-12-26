@@ -5,19 +5,27 @@ import org.series.timegrid.TimeFrameAligner;
 
 import java.time.DayOfWeek;
 import java.time.ZonedDateTime;
+import java.util.function.Predicate;
 
 public class StandardFinancialBusinessDayAligner implements TimeFrameAligner {
 
     @Getter
     private final DayOfWeek lastDayOfWeek;
+    private final Predicate<ZonedDateTime> holidays;
 
     public StandardFinancialBusinessDayAligner(DayOfWeek endOfWeek) {
+        this(endOfWeek, TradingBusinessDayUtil::isFixedHoliday);
+    }
+
+    /** @param holidays jours de fermeture de la bourse, hors week-ends */
+    public StandardFinancialBusinessDayAligner(DayOfWeek endOfWeek, Predicate<ZonedDateTime> holidays) {
         this.lastDayOfWeek = endOfWeek;
+        this.holidays = holidays;
     }
 
     @Override
     public boolean isValidDay(ZonedDateTime dt) {
-        return TradingBusinessDayUtil.isBusinessDay(dt);
+        return TradingBusinessDayUtil.isBusinessDay(dt, holidays);
     }
 
     @Override
