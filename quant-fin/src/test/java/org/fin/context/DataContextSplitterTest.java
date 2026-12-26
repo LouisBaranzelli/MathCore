@@ -65,7 +65,7 @@ class DataContextSplitterTest {
     @Test
     @DisplayName("Exclut de l'estimation la bougie journalière à cheval sur la coupure")
     void dailyEstimationShouldStopBeforeStraddlingCandle() {
-        long day21 = TimeTools.fromDateTimeStringToLong("2023-02-21T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        long day21 = utc("2023-02-21T00:00:00");
 
         CandleTimeSerie estimation = DataContextSplitter.split(context, splitAt).estimation().getCandleTimeSerie(Stock.AI, TimeFrame.D);
 
@@ -75,7 +75,7 @@ class DataContextSplitterTest {
     @Test
     @DisplayName("Commence le test journalier au lendemain de la coupure")
     void dailyTestShouldStartNextDay() {
-        long day23 = TimeTools.fromDateTimeStringToLong("2023-02-23T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        long day23 = utc("2023-02-23T00:00:00");
 
         CandleTimeSerie testPeriod = DataContextSplitter.split(context, splitAt).test().getCandleTimeSerie(Stock.AI, TimeFrame.D);
 
@@ -104,7 +104,7 @@ class DataContextSplitterTest {
         CandleTimeSerie estimation = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).estimation()
                 .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
 
-        assertEquals(paris("2023-02-10T00:00:00"), estimation.getTimestamp(estimation.size() - 1));
+        assertEquals(utc("2023-02-10T00:00:00"), estimation.getTimestamp(estimation.size() - 1));
     }
 
     @Test
@@ -113,7 +113,7 @@ class DataContextSplitterTest {
         CandleTimeSerie testPeriod = DataContextSplitter.split(weeklyContext(), wednesdayNoon()).test()
                 .getCandleTimeSerie(Stock.AI, TimeFrame.WK);
 
-        assertEquals(paris("2023-02-24T00:00:00"), testPeriod.getTimestamp(0));
+        assertEquals(utc("2023-02-24T00:00:00"), testPeriod.getTimestamp(0));
     }
 
     /** Vendredis 03, 10, 17 et 24/02/2023. */
@@ -124,6 +124,11 @@ class DataContextSplitterTest {
 
     private static long wednesdayNoon() {
         return paris("2023-02-15T12:00:00");
+    }
+
+    /** Date commune d'une bougie journalière ou hebdomadaire. */
+    private static long utc(String dateTime) {
+        return TimeTools.fromDateTimeStringToLong(dateTime, ZoneIdEnum.UTC);
     }
 
     private static long paris(String dateTime) {

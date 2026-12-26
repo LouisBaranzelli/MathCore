@@ -7,13 +7,13 @@ import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.ZoneId;
 import java.util.Set;
 
 /**
  * Vue d'un contexte limitée d'un côté d'une coupure, sans fuite d'information (voir {@link DataContextSplitter}).
  * BEFORE : bougies dont la période se termine au plus tard à la coupure ;
  * AFTER : bougies dont la période commence à la coupure ou après (voir {@link CandlePeriod}).
+ * L'autre borne est celle de la source, dont les séries sont déjà limitées : elle n'est pas revérifiée.
  */
 final class BoundedDataContext implements DataContext {
 
@@ -38,14 +38,13 @@ final class BoundedDataContext implements DataContext {
     public CandleTimeSerie getCandleTimeSerie(Instrument instrument, TimeFrame timeFrame) {
         CandleTimeSerie serie = source.getCandleTimeSerie(instrument, timeFrame);
         long cut = side == Side.BEFORE ? end : start;
-        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
         int first = -1;
         int last = -1;
         for (int i = 0; i < serie.size(); i++) {
             long timestamp = serie.getTimestamp(i);
             boolean inside = side == Side.BEFORE
-                    ? timestamp >= start && CandlePeriod.end(timestamp, timeFrame, zoneId) <= cut
-                    : CandlePeriod.start(timestamp, timeFrame, zoneId) >= cut && timestamp <= end;
+                    ? CandlePeriod.end(timestamp, timeFrame) <= cut
+                    : CandlePeriod.start(timestamp, timeFrame) >= cut;
             if (inside) {
                 first = first == -1 ? i : first;
                 last = i;

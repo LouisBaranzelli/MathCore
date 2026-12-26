@@ -43,6 +43,7 @@ class PairTradingStrategyEndToEndTest {
 
     private static final int SIZE = 520;
     private static final int CALIBRATION_SIZE = 500;
+    private static final long ONE_DAY = 86_400;
     private static final double ALPHA = 10.0;
     private static final double BETA = 1.5;
     private static final double PHI = 0.8;
@@ -86,10 +87,10 @@ class PairTradingStrategyEndToEndTest {
         return SyntheticContexts.of(forced);
     }
 
-    /** Les 500 premières bougies du contexte, vue sans futur. */
+    /** Les 500 premières bougies du contexte, vue sans futur : la tranche finit à la clôture de la 500e. */
     private static DataContext calibrationWindow(FullDataContext full) {
         CandleTimeSerie serie = full.getCandleTimeSerie(Y, TimeFrame.D);
-        return new SliceDataContext(full.getStart(), serie.getTimestamp(CALIBRATION_SIZE - 1), full);
+        return new SliceDataContext(full.getStart(), serie.getTimestamp(CALIBRATION_SIZE - 1) + ONE_DAY, full);
     }
 
     private PairTradingCalibration calibrate(FullDataContext full) {

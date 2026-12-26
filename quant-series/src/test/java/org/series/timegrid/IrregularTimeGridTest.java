@@ -2,6 +2,8 @@ package org.series.timegrid;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IrregularTimeGridTest {
@@ -66,5 +68,22 @@ class IrregularTimeGridTest {
         assertThrows(IllegalArgumentException.class, () ->
                 new IrregularTimeGrid(duplicates)
         );
+    }
+
+    @ParameterizedTest(name = "floorIndex({0}) = {1}")
+    @CsvSource({
+            "999, -1",  // avant la première date
+            "1000, 0",
+            "1500, 0",  // entre deux dates
+            "2000, 1",
+            "3500, 1",  // pas irrégulier
+            "4000, 2",
+            "9999, 2"   // après la dernière date
+    })
+    @DisplayName("floorIndex renvoie l'index de la dernière date inférieure ou égale")
+    void shouldReturnFloorIndex(long timestamp, int expected) {
+        IrregularTimeGrid grid = new IrregularTimeGrid(new long[]{1000L, 2000L, 4000L});
+
+        assertEquals(expected, grid.floorIndex(timestamp));
     }
 }

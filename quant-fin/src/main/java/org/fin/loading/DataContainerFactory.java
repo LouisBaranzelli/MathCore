@@ -1,6 +1,7 @@
 package org.fin.loading;
 
 import org.fin.calendar.AlignerService;
+import org.fin.calendar.CandleTimestamps;
 
 import org.fin.loading.LoadingException;
 import org.fin.loading.DataContainer;
@@ -38,6 +39,8 @@ public class DataContainerFactory {
             long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
             long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
 
+            // Les loaders travaillent en heure locale ; la conversion en dates communes se fait ici, une seule fois.
+            ZoneId gridZone = CandleTimestamps.readingZone(timeFrame, zoneId);
             List<Candle> candles = useLoaders(instrument, timeFrame, roundStart, roundEnd);
 
             Observation[] opens = new Observation[candles.size()];
@@ -47,14 +50,14 @@ public class DataContainerFactory {
             Observation[] volumes = new Observation[candles.size()];
 
             for (int i = 0; i < candles.size(); i++) {
-                long dateTime = candles.get(i).timestamp();
-                opens[i] = new RawObservation(dateTime, candles.get(i).open(), instrument.getZoneIdEnum().getZoneId());
-                closes[i] = new RawObservation(dateTime, candles.get(i).close(),  instrument.getZoneIdEnum().getZoneId());
-                highs[i] = new RawObservation(dateTime, candles.get(i).high(),  instrument.getZoneIdEnum().getZoneId());
-                lows[i] = new RawObservation(dateTime, candles.get(i).low(),  instrument.getZoneIdEnum().getZoneId());
-                volumes[i] = new RawObservation(dateTime, candles.get(i).volume(),  instrument.getZoneIdEnum().getZoneId());
+                long dateTime = CandleTimestamps.toCommonTimestamp(candles.get(i).timestamp(), timeFrame, zoneId);
+                opens[i] = new RawObservation(dateTime, candles.get(i).open(), gridZone);
+                closes[i] = new RawObservation(dateTime, candles.get(i).close(), gridZone);
+                highs[i] = new RawObservation(dateTime, candles.get(i).high(), gridZone);
+                lows[i] = new RawObservation(dateTime, candles.get(i).low(), gridZone);
+                volumes[i] = new RawObservation(dateTime, candles.get(i).volume(), gridZone);
             }
-            Predicate<Long> timeGridValidDatePredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
+            Predicate<Long> timeGridValidDatePredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame, gridZone);
 
             try {
                 DoubleTimeSerie openTs = TimeSeriesFactory.create(opens,

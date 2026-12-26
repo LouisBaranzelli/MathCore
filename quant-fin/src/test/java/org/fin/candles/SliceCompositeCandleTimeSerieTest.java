@@ -58,6 +58,11 @@ class SliceCompositeCandleTimeSerieTest {
         public long getTimeStamp(int index) {
             return timestamps[index];
         }
+
+        @Override
+        public int floorIndex(long timestamp) {
+            throw new UnsupportedOperationException("Non utilisé par ces tests");
+        }
     }
 
     // --- Tests de Validation (Exceptions dans le constructeur) ---
@@ -76,7 +81,8 @@ class SliceCompositeCandleTimeSerieTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 new SliceCompositeCandleTimeSerie(sourceSerie, 2000L, 9999L)
         );
-        assertTrue(ex.getMessage().contains("Timestamp de fin (9999: 1970-01-01T01:33:20+01:00[Europe/Paris]) introuvable."));
+        // Le message affiche la date cherchée, lue en UTC car la série est journalière.
+        assertTrue(ex.getMessage().contains("Timestamp de fin (9999: 1970-01-01T02:46:39Z) introuvable."));
     }
 
     @Test

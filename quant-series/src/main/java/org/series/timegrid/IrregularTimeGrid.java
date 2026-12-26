@@ -3,6 +3,8 @@ package org.series.timegrid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
+
 public class IrregularTimeGrid implements TimeGrid {
 
     private static final Logger log = LoggerFactory.getLogger(IrregularTimeGrid.class);
@@ -30,6 +32,14 @@ public class IrregularTimeGrid implements TimeGrid {
     @Override
     public long getTimeStamp(int index) {
         return timestamps[index];
+    }
+
+    /** Recherche dichotomique en O(log n) : la validation garantit des dates strictement croissantes. */
+    @Override
+    public int floorIndex(long timestamp) {
+        int index = Arrays.binarySearch(timestamps, timestamp);
+        // Date absente : binarySearch renvoie -(pointInsertion) - 1, et la date précédente est à pointInsertion - 1.
+        return index >= 0 ? index : -index - 2;
     }
 
     public void validate(long[] values) {
