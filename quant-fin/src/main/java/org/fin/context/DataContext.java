@@ -20,12 +20,21 @@ public interface DataContext {
     public Set<Instrument> getInstruments();
 
     /**
+     * Dates des bougies sur {@code timeFrame}, les mêmes pour tous les instruments du contexte.
+     *
+     * @throws IllegalArgumentException si {@code timeFrame} n'est pas chargé dans le contexte
+     */
+    CandleTimeGrid getTimeGrid(TimeFrame timeFrame);
+
+    /**
      * Nombre de bougies par série sur {@code timeFrame}. Les séries d'un contexte sont alignées : la taille est la
      * même pour tous ses instruments.
      *
      * @throws IllegalArgumentException si {@code timeFrame} n'est pas chargé dans le contexte
      */
-    int getSize(TimeFrame timeFrame);
+    default int getSize(TimeFrame timeFrame) {
+        return getTimeGrid(timeFrame).grid().size();
+    }
 
     default public String getDescription(){
 

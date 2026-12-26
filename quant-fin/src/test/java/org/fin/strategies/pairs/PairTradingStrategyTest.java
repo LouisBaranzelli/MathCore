@@ -1,6 +1,7 @@
 package org.fin.strategies.pairs;
 
 import org.fin.candles.CandleTimeSerie;
+import org.fin.context.CandleTimeGrid;
 import org.fin.context.DataContext;
 import org.fin.instruments.Indicator;
 import org.fin.instruments.Instrument;
@@ -179,7 +180,7 @@ class PairTradingStrategyTest {
         }
 
         @Override
-        public int getSize(TimeFrame timeFrame) {
+        public CandleTimeGrid getTimeGrid(TimeFrame timeFrame) {
             throw new UnsupportedOperationException();
         }
 

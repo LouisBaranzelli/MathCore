@@ -27,8 +27,8 @@ public class FullDataContext implements DataContext {
     private static final Logger logger = LoggerFactory.getLogger(FullDataContext.class);
 
     private final Map<Instrument, DataContainer> data = new HashMap<>();
-    /** Taille des séries par unité de temps : celle de la grille commune, 0 sans instrument chargé. */
-    private final Map<TimeFrame, Integer> sizes = new HashMap<>();
+    /** Grille commune à toutes les séries, par unité de temps. */
+    private final Map<TimeFrame, TimeGrid> commonGrids = new EnumMap<>(TimeFrame.class);
 
     @Getter
     private final long end;
@@ -71,7 +71,6 @@ public class FullDataContext implements DataContext {
         this.start = start;
         DataContainerFactory dataContainerFactory = new DataContainerFactory(imputationStrategy, maxCompletedShare, dataLoaders.toArray(DataLoader[]::new));
         this.timeFrames =timeFrames.toArray(TimeFrame[]::new);
-        Map<TimeFrame, TimeGrid> commonGrids = new EnumMap<>(TimeFrame.class);
         for (TimeFrame timeFrame : timeFrames){
             commonGrids.put(timeFrame, commonGrid(timeFrame, instruments, gridMode));
         }
@@ -89,20 +88,24 @@ public class FullDataContext implements DataContext {
                 logger.warn("[CONTEXT] Failed to load {}: {}", instrument.getLabel(), e.getMessage());
             }
         }
-        for (TimeFrame timeFrame : this.timeFrames) {
-            sizes.put(timeFrame, data.isEmpty() ? 0 : commonGrids.get(timeFrame).size());
-        }
         logger.info("[CONTEXT] End of the loading context - {}", getDescription());
     }
 
     @Override
-    public int getSize(TimeFrame timeFrame) {
-        Integer size = sizes.get(timeFrame);
-        if (size == null) {
+    public CandleTimeGrid getTimeGrid(TimeFrame timeFrame) {
+        TimeGrid grid = commonGrids.get(timeFrame);
+        if (grid == null) {
             logger.error("[CONTEXT] invalidArgument reason=timeFrameNotLoaded timeFrame={}", timeFrame);
             throw new IllegalArgumentException("time frame not loaded: " + timeFrame);
         }
-        return size;
+        return new CandleTimeGrid(grid, timeFrame);
+    }
+
+    /** 0 si aucun instrument n'a pu être chargé : la grille existe, mais aucune série ne la porte. */
+    @Override
+    public int getSize(TimeFrame timeFrame) {
+        int size = getTimeGrid(timeFrame).grid().size();
+        return data.isEmpty() ? 0 : size;
     }
 
     @Override
