@@ -173,5 +173,35 @@ class CsvInstrumentDataBaseTest {
         assertEquals(2, reloadedWeekly.size());
     }
 
+    // Vendredi 25/12/2026 férié : la dernière bougie journalière de la semaine est celle du jeudi 24.
+    @Test
+    @DisplayName("Une semaine finissant un vendredi férié est datée du vendredi, avec la clôture du jeudi")
+    void shouldDateWeekOnFridayHoliday() throws LoadingException {
+        long previousFriday = TimeTools.fromDayStringToLong("2026-12-18", zoneId);
+        long christmas = TimeTools.fromDayStringToLong("2026-12-25", zoneId);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(
+                flatCandle("2026-12-18", 18), flatCandle("2026-12-21", 21), flatCandle("2026-12-22", 22),
+                flatCandle("2026-12-23", 23), flatCandle("2026-12-24", 24)));
+
+        List<Candle> weekly = csvDataBase.load(previousFriday, christmas, Stock.TTE, TimeFrame.WK);
+
+        assertEquals(List.of(previousFriday, christmas), weekly.stream().map(Candle::timestamp).toList());
+        assertEquals(List.of(18.0, 24.0), weekly.stream().map(Candle::close).toList());
+    }
+
+    // Données arrêtées au mercredi : son prix ne doit pas passer pour la clôture de la semaine.
+    @Test
+    @DisplayName("Une semaine sans la bougie de son dernier jour ouvré n'est pas fabriquée")
+    void shouldNotBuildIncompleteWeek() {
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-12-18", 18), flatCandle("2026-12-23", 23)));
+
+        assertThrows(LoadingException.class, () -> csvDataBase.load(TimeTools.fromDayStringToLong("2026-12-18", zoneId),
+                TimeTools.fromDayStringToLong("2026-12-25", zoneId), Stock.TTE, TimeFrame.WK));
+    }
+
+    private Candle flatCandle(String day, double price) {
+        return Candle.ofPrice(Stock.TTE, TimeTools.fromDayStringToLong(day, zoneId), price, price, price, price, 1.0);
+    }
+
 
 }
