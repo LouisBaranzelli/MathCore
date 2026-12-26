@@ -73,10 +73,11 @@ class MultiZoneDataContextTest {
         }
     }
 
-    // À midi UTC, il est le même jour dans les trois villes. Du vendredi 06/01/2023 au vendredi 24/02/2023.
+    // Du vendredi 06/01/2023 au vendredi 24/02/2023. Fin le lundi 27 à 0 h UTC, quand la semaine du 24 se clôture : il est
+    // encore dimanche à New York, déjà lundi à Paris et à Tokyo.
     @BeforeEach
     void setUp() throws DataContextException {
-        context = contextBetween(utc("2023-01-06T12:00:00"), utc("2023-02-24T12:00:00"));
+        context = contextBetween(utc("2023-01-06T12:00:00"), utc("2023-02-27T00:00:00"));
     }
 
     @ParameterizedTest
@@ -130,7 +131,8 @@ class MultiZoneDataContextTest {
         assertEquals(utc("2023-01-20T00:00:00"), estimation.getCandleTimeSerie(PARIS, TimeFrame.D).getTimestamp(0));
     }
 
-    // À minuit à Paris, il est encore la veille à New York : la bougie du 24 n'est pas commune, elle est écartée.
+    // À minuit à Paris, il est encore la veille à New York : la bougie du 24 n'est pas commune, elle est écartée. Il est 23 h
+    // UTC le 23 : la bougie du 23 n'est pas encore clôturée, la dernière visible est celle du 22.
     @Test
     @DisplayName("Des bornes qui tombent un jour différent selon le fuseau sont ramenées aux dates communes")
     void shouldKeepCommonDatesWhenBoundsFallOnDifferentLocalDays() throws DataContextException {
@@ -140,7 +142,7 @@ class MultiZoneDataContextTest {
         FullDataContext bounded = contextBetween(start, end);
 
         assertSameDates(bounded, TimeFrame.D);
-        assertEquals(utc("2023-02-23T00:00:00"), last(bounded.getCandleTimeSerie(PARIS, TimeFrame.D)));
+        assertEquals(utc("2023-02-22T00:00:00"), last(bounded.getCandleTimeSerie(PARIS, TimeFrame.D)));
     }
 
     private static FullDataContext contextBetween(long start, long end) throws DataContextException {

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests de {@link VectorDataLoader} : le vecteur fourni doit ressortir intact du contexte, après alignement et grille.
- * Fin : vendredi 24/02/2023 (Paris) ; 10 jours ouvrés remontent au lundi 13/02.
+ * Fin : samedi 25/02/2023 à 0 h UTC, quand la bougie du vendredi 24 se clôture ; 10 jours ouvrés remontent au lundi 13/02.
  * Imputation LOCF avec 0 % de valeurs manquantes tolérées : toute date de grille non fournie ferait échouer le chargement.
  */
 @DisplayName("Loader de vecteurs choisis")
@@ -34,7 +34,7 @@ class VectorDataLoaderTest {
 
     @BeforeEach
     void setUp() {
-        end = TimeTools.fromDateTimeStringToLong("2023-02-24T00:00:00", ZoneIdEnum.EUROPE_PARIS);
+        end = TimeTools.fromDateTimeStringToLong("2023-02-25T00:00:00", ZoneIdEnum.UTC);
         loader = new VectorDataLoader().put(Stock.AI, TimeFrame.D, CLOSES);
     }
 

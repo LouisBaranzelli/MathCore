@@ -22,6 +22,11 @@ import org.slf4j.LoggerFactory;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Contexte chargé depuis des {@link DataLoader}, tel qu'on le connaît à {@code end} : comme dans {@link SliceDataContext},
+ * seules les bougies clôturées à {@code end} sont visibles. Pour avoir la bougie {@code D} de mardi, {@code end} doit être
+ * au plus tôt mercredi 00:00 UTC ; pour la bougie {@code WK}, lundi 00:00 UTC suivant.
+ */
 public class FullDataContext implements DataContext {
 
     private static final Logger logger = LoggerFactory.getLogger(FullDataContext.class);
@@ -53,8 +58,9 @@ public class FullDataContext implements DataContext {
      * @param gridMode dates retenues : celles de tous les instruments, ou celles d'au moins un
      * @param maxCompletedShare part maximale des dates de la grille à compléter, par instrument et par unité de temps, dans
      *                          [0, 1]. Toute date sans bougie compte, y compris hors des heures de l'instrument
-     * @throws DataContextException si les instruments n'ont aucune date commune sur une unité de temps, ou si les
-     *                              données d'un instrument sont trop incomplètes
+     * @throws DataContextException si les instruments n'ont aucune date commune sur une unité de temps, si aucune
+     *                              bougie n'y est clôturée à {@code end}, ou si les données d'un instrument sont
+     *                              trop incomplètes
      */
     public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames, CommonGridMode gridMode, double maxCompletedShare) throws DataContextException {
 
@@ -138,15 +144,23 @@ public class FullDataContext implements DataContext {
                 : 0.0;
     }
 
+    /** Dates communes aux instruments, jusqu'à la dernière bougie clôturée à {@code end}. */
     private TimeGrid commonGrid(TimeFrame timeFrame, Collection<Instrument> instruments, CommonGridMode gridMode) throws DataContextException {
+        CandleTimeGrid expected;
         try {
-            return gridMode.merge(instruments.stream()
+            expected = new CandleTimeGrid(gridMode.merge(instruments.stream()
                     .map(instrument -> AlignerService.getExpectedGrid(instrument, timeFrame, start, end))
-                    .toList());
+                    .toList()), timeFrame);
         } catch (IllegalArgumentException e) {
             logger.error("[CONTEXT] noCommonGrid timeFrame={} reason={}", timeFrame, e.getMessage());
             throw new DataContextException("No common grid on " + timeFrame + ": " + e.getMessage(), e);
         }
+        int last = expected.lastClosedIndex(end);
+        if (last < 0) {
+            logger.error("[CONTEXT] noClosedCandle timeFrame={} start={} end={}", timeFrame, start, end);
+            throw new DataContextException("No closed " + timeFrame + " candle between start and end");
+        }
+        return expected.slice(0, last).grid();
     }
 
 }
