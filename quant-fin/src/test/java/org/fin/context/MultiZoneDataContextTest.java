@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
@@ -95,7 +96,18 @@ class MultiZoneDataContextTest {
 
         assertSameDates(slice, timeFrame);
         assertEquals(utc("2023-01-20T00:00:00"), slice.getCandleTimeSerie(NEW_YORK, timeFrame).getTimestamp(0));
-        assertEquals(utc("2023-02-17T00:00:00"), last(slice.getCandleTimeSerie(NEW_YORK, timeFrame)));
+    }
+
+    // Vendredi 17/02 à midi : ni la bougie du jour ni celle de la semaine ne sont clôturées.
+    @ParameterizedTest(name = "{0} : dernière bougie {1}")
+    @CsvSource({"D, 2023-02-16T00:00:00", "WK, 2023-02-10T00:00:00"})
+    @DisplayName("Une tranche s'arrête à la dernière bougie clôturée, la même pour tous les instruments")
+    void shouldEndSliceWithLastClosedCandle(TimeFrame timeFrame, String expected) {
+        DataContext slice = new SliceDataContext(utc("2023-01-20T12:00:00"), utc("2023-02-17T12:00:00"), context);
+
+        assertEquals(utc(expected), last(slice.getCandleTimeSerie(PARIS, timeFrame)));
+        assertEquals(utc(expected), last(slice.getCandleTimeSerie(NEW_YORK, timeFrame)));
+        assertEquals(utc(expected), last(slice.getCandleTimeSerie(TOKYO, timeFrame)));
     }
 
     // 23 h 30 UTC : il est déjà le lendemain à Paris et à Tokyo, pas à New York. La coupure doit rester la même.

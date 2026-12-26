@@ -1,5 +1,6 @@
 package org.fin.context;
 
+import org.fin.candles.CandleTimeSerie;
 import org.fin.loading.DataLoader;
 import org.fin.loading.DummyDataLoader;
 import org.fin.context.FullDataContext;
@@ -59,7 +60,7 @@ class SliceDataContextTest {
             SliceDataContext sliceDataContext = new SliceDataContext(startSlice, endSlice, dataContextInDays);
 
             // Then : Vérification de la tranche
-            int expectedDailySliceSize = 7;
+            int expectedDailySliceSize = 6; // du 10 au 17 : la bougie du 20 vient de s'ouvrir à la fin de la tranche
             int expectedHourlySliceSize = 6 * (8 + 1) + 1; // + 1 car débute à minuit donc integre 17h de la journée précédente
 
             assertEquals(expectedDailySliceSize, sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.D).size());
@@ -71,14 +72,46 @@ class SliceDataContextTest {
             sliceDataContext = new SliceDataContext(startSlice, endSlice, dataContextInDays);
 
             // Then : Vérification de la tranche
-            expectedDailySliceSize = 7;
-            expectedHourlySliceSize = 7 * (8 + 1) - 2;
+            expectedDailySliceSize = 6;
+            expectedHourlySliceSize = 7 * (8 + 1) - 3; // sans 9h le 10, ni 16h et 17h le 20 : à 16h, la dernière clôturée est celle de 15h
 
             assertEquals(expectedDailySliceSize, sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.D).size());
             assertEquals(expectedHourlySliceSize, sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.HR).size());
 
             long targetStart =  TimeTools.fromDateTimeStringToLong("2020-01-10T10:00:00", ZoneIdEnum.EUROPE_PARIS);
             assertEquals(targetStart,  sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.HR).getFirst().timestamp());
+        }
+
+        // Vendredi 17/01/2020 à 14h : le mélange D et HR ne doit montrer que ce qui est clôturé à cet instant.
+        @Test
+        @DisplayName("À 14h, montre la bougie de 13h et la journée de la veille, pas la journée en cours")
+        void shouldNotExposeOpenCandlesAcrossTimeFrames() {
+            FullDataContext full = new FullDataContext(
+                    TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
+                    TimeTools.fromDayStringToLong("2020-01-30", ZoneIdEnum.EUROPE_PARIS),
+                    new StubImputationStrategy(), List.of(new DummyDataLoader()), List.of(Stock.TTE), List.of(TimeFrame.HR, TimeFrame.D));
+            long now = TimeTools.fromDateTimeStringToLong("2020-01-17T14:00:00", ZoneIdEnum.EUROPE_PARIS);
+
+            SliceDataContext slice = new SliceDataContext(TimeTools.fromDayStringToLong("2020-01-10", ZoneIdEnum.EUROPE_PARIS), now, full);
+
+            CandleTimeSerie hourly = slice.getCandleTimeSerie(Stock.TTE, TimeFrame.HR);
+            CandleTimeSerie daily = slice.getCandleTimeSerie(Stock.TTE, TimeFrame.D);
+            assertEquals(TimeTools.fromDateTimeStringToLong("2020-01-17T13:00:00", ZoneIdEnum.EUROPE_PARIS), hourly.getTimestamp(hourly.size() - 1));
+            assertEquals(TimeTools.fromDayStringToLong("2020-01-16", ZoneIdEnum.UTC), daily.getTimestamp(daily.size() - 1));
+        }
+
+        @Test
+        @DisplayName("Rejette une tranche trop courte pour contenir une bougie clôturée")
+        void shouldRejectSliceWithoutClosedCandle() {
+            FullDataContext full = new FullDataContext(
+                    TimeTools.fromDayStringToLong("2020-01-01", ZoneIdEnum.EUROPE_PARIS),
+                    TimeTools.fromDayStringToLong("2020-01-30", ZoneIdEnum.EUROPE_PARIS),
+                    new StubImputationStrategy(), List.of(new DummyDataLoader()), List.of(Stock.TTE), List.of(TimeFrame.D));
+            SliceDataContext slice = new SliceDataContext(
+                    TimeTools.fromDateTimeStringToLong("2020-01-17T10:00:00", ZoneIdEnum.EUROPE_PARIS),
+                    TimeTools.fromDateTimeStringToLong("2020-01-17T14:00:00", ZoneIdEnum.EUROPE_PARIS), full);
+
+            assertThrows(IllegalStateException.class, () -> slice.getCandleTimeSerie(Stock.TTE, TimeFrame.D));
         }
 
         @Test
