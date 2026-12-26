@@ -2,7 +2,9 @@ package org.fin.context;
 
 import org.fin.calendar.CandleTimestamps;
 import org.fin.candles.CandleTimeSerie;
+import org.fin.candles.SliceCompositeCandleTimeSerie;
 import org.series.timegrid.IrregularTimeGrid;
+import org.series.timegrid.SliceTimeGrid;
 import org.series.timegrid.TimeGrid;
 import org.series.timegrid.TimeGridFactory;
 import org.series.timeserie.TimeFrame;
@@ -68,6 +70,16 @@ public record CandleTimeGrid(TimeGrid grid, TimeFrame timeFrame) {
             index--;
         }
         return index;
+    }
+
+    /** Vue entre deux index, bornes incluses (voir {@link SliceTimeGrid}). */
+    CandleTimeGrid slice(int first, int last) {
+        return new CandleTimeGrid(new SliceTimeGrid(grid, first, last + 1), timeFrame);
+    }
+
+    /** Vue de {@code serie}, dont les dates sont celles de la grille d'origine, limitée aux dates de cette grille. */
+    CandleTimeSerie view(CandleTimeSerie serie) {
+        return new SliceCompositeCandleTimeSerie(serie, grid.getTimeStamp(0), grid.getTimeStamp(grid.size() - 1));
     }
 
     /** Voir {@link TimeGridFactory#union}. */

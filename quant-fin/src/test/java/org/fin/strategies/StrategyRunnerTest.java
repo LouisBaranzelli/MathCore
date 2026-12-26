@@ -2,6 +2,7 @@ package org.fin.strategies;
 
 import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
+import org.fin.context.CandleTimeGrid;
 import org.fin.context.DataContext;
 import org.fin.instruments.CountryIndex;
 import org.fin.instruments.Indicator;
@@ -285,8 +286,8 @@ class StrategyRunnerTest {
         }
 
         @Override
-        public int getSize(TimeFrame timeFrame) {
-            return 0;
+        public CandleTimeGrid getTimeGrid(TimeFrame timeFrame) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

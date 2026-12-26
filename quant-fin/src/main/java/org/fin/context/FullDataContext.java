@@ -15,7 +15,6 @@ import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.imputation.ImputationStrategy;
 import org.series.timegrid.TimeGrid;
-import org.series.timegrid.TimeGridFactory;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,8 +27,8 @@ public class FullDataContext implements DataContext {
     private static final Logger logger = LoggerFactory.getLogger(FullDataContext.class);
 
     private final Map<Instrument, DataContainer> data = new HashMap<>();
-    /** Taille des séries par unité de temps : celle de la grille commune, 0 sans instrument chargé. */
-    private final Map<TimeFrame, Integer> sizes = new HashMap<>();
+    /** Grille commune à toutes les séries, par unité de temps. */
+    private final Map<TimeFrame, TimeGrid> commonGrids = new EnumMap<>(TimeFrame.class);
 
     @Getter
     private final long end;
@@ -40,15 +39,26 @@ public class FullDataContext implements DataContext {
     private final TimeFrame[] timeFrames;
 
     /**
+     * Contexte sur les seules dates communes à tous les instruments ({@link CommonGridMode#INTERSECTION}), avec le seuil
+     * {@link DataContainerFactory#DEFAULT_MAX_COMPLETED_SHARE}.
+     */
+    public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames) throws DataContextException {
+        this(start, end, imputationStrategy, dataLoaders, instruments, timeFrames, CommonGridMode.INTERSECTION, DataContainerFactory.DEFAULT_MAX_COMPLETED_SHARE);
+    }
+
+    /**
      * Charge les instruments sur une grille commune par unité de temps. Un instrument qu'aucun loader ne
      * fournit est ignoré (voir {@link #getPercentLoaded}).
      *
+     * @param gridMode dates retenues : celles de tous les instruments, ou celles d'au moins un
+     * @param maxCompletedShare part maximale des dates de la grille à compléter, par instrument et par unité de temps, dans
+     *                          [0, 1]. Toute date sans bougie compte, y compris hors des heures de l'instrument
      * @throws DataContextException si les instruments n'ont aucune date commune sur une unité de temps, ou si les
-     *                              données d'un instrument sont trop incomplètes (voir
-     *                              {@link DataContainerFactory#MAX_COMPLETED_SHARE})
+     *                              données d'un instrument sont trop incomplètes
      */
-    public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames) throws DataContextException {
+    public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames, CommonGridMode gridMode, double maxCompletedShare) throws DataContextException {
 
+        Objects.requireNonNull(gridMode, "gridMode must not be null");
         logger.info("[CONTEXT] Full Context loading between {} and {} for {} instruments ({}), with: {}",
                 TimeTools.fromLongToZonedDateTime(start, ZoneIdEnum.EUROPE_PARIS.getZoneId()),
                 TimeTools.fromLongToZonedDateTime(end, ZoneIdEnum.EUROPE_PARIS.getZoneId()),
@@ -59,11 +69,10 @@ public class FullDataContext implements DataContext {
 
         this.end = end;
         this.start = start;
-        DataContainerFactory dataContainerFactory = new DataContainerFactory(imputationStrategy, dataLoaders.toArray(DataLoader[]::new));
+        DataContainerFactory dataContainerFactory = new DataContainerFactory(imputationStrategy, maxCompletedShare, dataLoaders.toArray(DataLoader[]::new));
         this.timeFrames =timeFrames.toArray(TimeFrame[]::new);
-        Map<TimeFrame, TimeGrid> commonGrids = new EnumMap<>(TimeFrame.class);
         for (TimeFrame timeFrame : timeFrames){
-            commonGrids.put(timeFrame, commonGrid(timeFrame, instruments));
+            commonGrids.put(timeFrame, commonGrid(timeFrame, instruments, gridMode));
         }
 
         this.initialSizeInstruments = instruments.size();
@@ -79,20 +88,24 @@ public class FullDataContext implements DataContext {
                 logger.warn("[CONTEXT] Failed to load {}: {}", instrument.getLabel(), e.getMessage());
             }
         }
-        for (TimeFrame timeFrame : this.timeFrames) {
-            sizes.put(timeFrame, data.isEmpty() ? 0 : commonGrids.get(timeFrame).size());
-        }
         logger.info("[CONTEXT] End of the loading context - {}", getDescription());
     }
 
     @Override
-    public int getSize(TimeFrame timeFrame) {
-        Integer size = sizes.get(timeFrame);
-        if (size == null) {
+    public CandleTimeGrid getTimeGrid(TimeFrame timeFrame) {
+        TimeGrid grid = commonGrids.get(timeFrame);
+        if (grid == null) {
             logger.error("[CONTEXT] invalidArgument reason=timeFrameNotLoaded timeFrame={}", timeFrame);
             throw new IllegalArgumentException("time frame not loaded: " + timeFrame);
         }
-        return size;
+        return new CandleTimeGrid(grid, timeFrame);
+    }
+
+    /** 0 si aucun instrument n'a pu être chargé : la grille existe, mais aucune série ne la porte. */
+    @Override
+    public int getSize(TimeFrame timeFrame) {
+        int size = getTimeGrid(timeFrame).grid().size();
+        return data.isEmpty() ? 0 : size;
     }
 
     @Override
@@ -125,10 +138,9 @@ public class FullDataContext implements DataContext {
                 : 0.0;
     }
 
-    /** Grille commune : les dates où une bougie est attendue pour tous les instruments. */
-    private TimeGrid commonGrid(TimeFrame timeFrame, Collection<Instrument> instruments) throws DataContextException {
+    private TimeGrid commonGrid(TimeFrame timeFrame, Collection<Instrument> instruments, CommonGridMode gridMode) throws DataContextException {
         try {
-            return TimeGridFactory.intersection(instruments.stream()
+            return gridMode.merge(instruments.stream()
                     .map(instrument -> AlignerService.getExpectedGrid(instrument, timeFrame, start, end))
                     .toList());
         } catch (IllegalArgumentException e) {
