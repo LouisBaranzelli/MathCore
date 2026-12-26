@@ -137,7 +137,7 @@ public class YahooFinanceLoader implements DataLoader {
                 double l = value(lows, i, instrument, timeFrame);
                 double c = value(closes, i, instrument, timeFrame);
                 double v = value(volumes, i, instrument, timeFrame);
-                candles.add(new Candle(instrument,ts, o, h, l, c, v));
+                candles.add(Candle.ofPrice(instrument,ts, o, h, l, c, v));
             } catch (LoadingException e) {
                // ne fais rien, sera traité par l'imputation
             } catch (IllegalArgumentException e){

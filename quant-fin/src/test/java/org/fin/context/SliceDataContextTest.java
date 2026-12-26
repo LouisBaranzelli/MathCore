@@ -66,7 +66,7 @@ class SliceDataContextTest {
             assertEquals(expectedDailySliceSize, sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.D).size());
             assertEquals(expectedHourlySliceSize, sliceDataContext.getCandleTimeSerie(Stock.TTE, TimeFrame.HR).size());
 
-            startSlice = TimeTools.fromDateTimeStringToLong("2020-01-10T10:06:00", ZoneIdEnum.EUROPE_PARIS);
+            startSlice = TimeTools.fromDateTimeStringToLong("2020-01-10T10:06:00", ZoneIdEnum.EUROPE_PARIS); // -> Mercredi = 10 Janvier 2020
             endSlice = TimeTools.fromDateTimeStringToLong("2020-01-20T16:00:00", ZoneIdEnum.EUROPE_PARIS);
 
             sliceDataContext = new SliceDataContext(startSlice, endSlice, dataContextInDays);

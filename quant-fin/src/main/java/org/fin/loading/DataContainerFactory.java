@@ -10,14 +10,14 @@ import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
 import org.fin.candles.CompositeCandleTimeSerie;
 import org.series.InvalidTimeSerieException;
-import org.series.TimeTools;
 import org.series.imputation.ImputationStrategy;
-import org.series.timegrid.TimeFrameAligner;
+import org.series.timegrid.TimeGrid;
 import org.series.timeserie.*;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 
 public class DataContainerFactory {
@@ -30,18 +30,18 @@ public class DataContainerFactory {
         this.imputationStrategy = imputationStrategy;
     }
 
-    public  DataContainer create(long start, long end, Instrument instrument, TimeFrame... timeFrames) throws LoadingException {
+    public  DataContainer create(Instrument instrument, Map<TimeFrame, TimeGrid> timeGrids) throws LoadingException {
         DataContainer dataContainer = new DataContainer(instrument);
-        for (TimeFrame timeFrame : timeFrames) {
+        for (TimeFrame timeFrame : timeGrids.keySet()) {
 
             ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-            TimeFrameAligner aligner = AlignerService.get(instrument);
-            long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
-            long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
+//            TimeFrameAligner aligner = AlignerService.get(instrument);
+//            long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
+//            long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
 
             // Les loaders travaillent en heure locale ; la conversion en dates communes se fait ici, une seule fois.
             ZoneId gridZone = CandleTimestamps.readingZone(timeFrame, zoneId);
-            List<Candle> candles = useLoaders(instrument, timeFrame, roundStart, roundEnd);
+            List<Candle> candles = useLoaders(instrument, timeFrame, timeGrids.get(timeFrame).getTimeStamp(0), timeGrids.get(timeFrame).getTimeStamp(timeGrids.get(timeFrame).size() - 1));
 
             Observation[] opens = new Observation[candles.size()];
             Observation[] closes = new Observation[candles.size()];
@@ -57,7 +57,7 @@ public class DataContainerFactory {
                 lows[i] = new RawObservation(dateTime, candles.get(i).low(), gridZone);
                 volumes[i] = new RawObservation(dateTime, candles.get(i).volume(), gridZone);
             }
-            Predicate<Long> timeGridValidDatePredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame, gridZone);
+            Predicate<Long> timeGridValidDatePredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
 
             try {
                 DoubleTimeSerie openTs = TimeSeriesFactory.create(opens,
