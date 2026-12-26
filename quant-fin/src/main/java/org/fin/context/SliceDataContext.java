@@ -58,14 +58,28 @@ public class SliceDataContext implements DataContext {
     public CandleTimeSerie getCandleTimeSerie(Instrument instrument, TimeFrame timeFrame) {
         CandleTimeSerie candleTimeSerie = source.getCandleTimeSerie(instrument, timeFrame);
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        ZonedDateTime sliceStart = AlignerService.get().alignFloor(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame);
-        long first = CandleTimestamps.toCommonTimestamp(TimeTools.fromZonedDateTimeToLong(sliceStart), timeFrame, zoneId);
-        int last = CandleTimeGrid.of(candleTimeSerie).lastClosedIndex(end);
-        if (last == -1 || candleTimeSerie.getTimestamp(last) < first) {
+        CandleTimeGrid grid = CandleTimeGrid.of(candleTimeSerie);
+        int first = Math.max(0, grid.grid().floorIndex(startLabel(timeFrame, zoneId)));
+        int last = grid.lastClosedIndex(end);
+        if (last < first) {
             log.error("{} noClosedCandle ticker={} timeFrame={} start={} end={}", LOG_TAG, instrument.getTicker(), timeFrame, start, end);
             throw new IllegalStateException("no closed " + timeFrame + " candle in the slice");
         }
-        return new SliceCompositeCandleTimeSerie(candleTimeSerie, first, candleTimeSerie.getTimestamp(last));
+        return new SliceCompositeCandleTimeSerie(candleTimeSerie, candleTimeSerie.getTimestamp(first), candleTimeSerie.getTimestamp(last));
+    }
+
+    /**
+     * Date à chercher dans la grille pour le début de la tranche. En intraday, c'est l'instant lui-même : l'arrondir aux
+     * heures de séance de chaque instrument donnerait des débuts différents.
+     */
+    private long startLabel(TimeFrame timeFrame, ZoneId zoneId) {
+        return switch (timeFrame) {
+            case D, WK -> {
+                ZonedDateTime day = AlignerService.get().alignFloor(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame);
+                yield CandleTimestamps.toCommonTimestamp(TimeTools.fromZonedDateTimeToLong(day), timeFrame, zoneId);
+            }
+            case MI, MI5, MI15, MI30, HR -> start;
+        };
     }
 
     /** Vue sur une source : sa taille dépend de ses bornes, lue sur la série d'un instrument (séries alignées). */

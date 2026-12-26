@@ -33,13 +33,25 @@ public class DataContainerFactory {
     private static final Logger log = LoggerFactory.getLogger(DataContainerFactory.class);
     private static final String LOG_TAG = "[DATA CONTAINER FACTORY]";
 
-    /** Part maximale des dates de la grille que l'imputation peut compléter, par instrument et par unité de temps. */
-    public static final double MAX_COMPLETED_SHARE = 0.05;
+    /** Part maximale par défaut des dates de la grille à compléter, par instrument et par unité de temps. */
+    public static final double DEFAULT_MAX_COMPLETED_SHARE = 0.05;
 
     private final DataLoader[] dataLoaders;
     private final ImputationStrategy imputationStrategy;
+    private final double maxCompletedShare;
 
+    /** Factory avec le seuil {@link #DEFAULT_MAX_COMPLETED_SHARE}. */
     public DataContainerFactory(ImputationStrategy imputationStrategy, DataLoader... loaders){
+        this(imputationStrategy, DEFAULT_MAX_COMPLETED_SHARE, loaders);
+    }
+
+    /** @param maxCompletedShare part maximale des dates de la grille que l'imputation peut compléter, dans [0, 1] */
+    public DataContainerFactory(ImputationStrategy imputationStrategy, double maxCompletedShare, DataLoader... loaders){
+        if (!(maxCompletedShare >= 0 && maxCompletedShare <= 1)) {
+            log.error("{} invalidArgument reason=shareOutOfRange maxCompletedShare={}", LOG_TAG, maxCompletedShare);
+            throw new IllegalArgumentException("maxCompletedShare must be in [0, 1]");
+        }
+        this.maxCompletedShare = maxCompletedShare;
         this.dataLoaders = loaders;
         this.imputationStrategy = imputationStrategy;
     }
@@ -48,7 +60,7 @@ public class DataContainerFactory {
      * Charge {@code instrument} entre {@code start} et {@code end} et pose ses séries sur les grilles fournies.
      *
      * @param timeGrids grille de chaque unité de temps, en dates communes (voir {@link CandleTimestamps})
-     * @throws IncompleteDataException si plus de {@link #MAX_COMPLETED_SHARE} des dates d'une grille manquent, ou si
+     * @throws IncompleteDataException si plus de {@code maxCompletedShare} des dates d'une grille manquent, ou si
      *                                 l'imputation ne peut pas compléter une date
      * @throws LoadingException        si aucun loader ne répond
      */
@@ -101,14 +113,14 @@ public class DataContainerFactory {
     }
 
     /** Seule une bougie datée exactement comme la grille compte comme présente. */
-    private static void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException {
+    private void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException {
         Set<Long> available = Arrays.stream(observations).map(Observation::getDateTime).collect(Collectors.toSet());
         long completed = IntStream.range(0, grid.size()).filter(i -> !available.contains(grid.getTimeStamp(i))).count();
         double share = (double) completed / grid.size();
-        if (share > MAX_COMPLETED_SHARE) {
+        if (share > maxCompletedShare) {
             log.error("{} tooManyMissingDates ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
             throw new IncompleteDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
-                    instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * MAX_COMPLETED_SHARE));
+                    instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * maxCompletedShare));
         }
         if (completed > 0) {
             log.warn("{} datesCompleted ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
