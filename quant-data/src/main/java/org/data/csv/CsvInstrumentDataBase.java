@@ -14,6 +14,7 @@ import org.fin.loading.DataLoader;
 
 import org.math.common.MathUtil;
 import org.series.TimeTools;
+import org.series.timegrid.TimeFrameAligner;
 import org.series.timeserie.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -69,8 +72,7 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
         List<Candle> candles = loadAll(instrument, timeFrame);
         // pour les timeframes mois/week end comme on charge les jours on aura necessairement plus de données que nécessaire
         if (timeFrame.equals(TimeFrame.WK)){
-            Predicate<Long> validDatesPredicate = AlignerService.getValidDatePredicateBasedOnAligner(instrument, timeFrame);
-            candles = candles.stream().filter(candle -> validDatesPredicate.test(candle.timestamp())).toList();
+            candles = toWeekly(candles, instrument);
         }
         if (candles.isEmpty()){
             logger.warn("[LOADER] - {} - No data data available for {} / {}", getLabel(), instrument.getLabel(), timeFrame.getLabel());
@@ -113,6 +115,27 @@ public class CsvInstrumentDataBase implements DataLoader, DataSaver {
         }
         onSuccessLoading(instrument, timeFrame, candles);
         return candles;
+    }
+
+    /**
+     * Garde la bougie du dernier jour ouvré de chaque semaine et la date du vendredi, même férié (voir
+     * {@link TimeFrameAligner#alignFloor}). Une semaine sans cette bougie est absente du résultat : elle sera complétée
+     * par l'imputation.
+     */
+    private static List<Candle> toWeekly(List<Candle> candles, Instrument instrument) {
+        ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
+        TimeFrameAligner aligner = AlignerService.get();
+        // Bougies triées : si le fichier contient aussi une bougie datée du vendredi férié (WK de Yahoo), elle l'emporte.
+        Map<Long, Candle> weekly = new TreeMap<>();
+        for (Candle candle : candles) {
+            ZonedDateTime day = TimeTools.fromLongToZonedDateTime(candle.timestamp(), zoneId);
+            ZonedDateTime endOfWeek = day.with(TemporalAdjusters.nextOrSame(aligner.getLastDayOfWeek()));
+            if (day.equals(endOfWeek) || day.equals(aligner.ensureValidDayGoingBack(endOfWeek))) {
+                long date = TimeTools.fromZonedDateTimeToLong(endOfWeek);
+                weekly.put(date, Candle.ofPrice(instrument, date, candle.open(), candle.high(), candle.low(), candle.close(), candle.volume()));
+            }
+        }
+        return List.copyOf(weekly.values());
     }
 
     @Override
