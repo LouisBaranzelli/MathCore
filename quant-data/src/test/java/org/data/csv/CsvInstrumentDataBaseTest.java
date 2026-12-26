@@ -199,6 +199,71 @@ class CsvInstrumentDataBaseTest {
                 TimeTools.fromDayStringToLong("2026-12-25", zoneId), Stock.TTE, TimeFrame.WK));
     }
 
+    // Semaine du 9 au 13/02/2026 : ouverture du lundi, clôture du vendredi, extrêmes au milieu de la semaine.
+    @Test
+    @DisplayName("Sans fichier hebdomadaire, la semaine est construite avec toutes ses bougies journalières")
+    void shouldBuildWeekFromAllDays() throws LoadingException {
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(
+                candle("2026-02-09", 10, 12, 9, 11, 100), candle("2026-02-10", 11, 20, 10, 12, 200),
+                candle("2026-02-11", 12, 13, 5, 12, 300), candle("2026-02-12", 12, 14, 11, 13, 400),
+                candle("2026-02-13", 13, 15, 12, 14, 500)));
+        long friday = TimeTools.fromDayStringToLong("2026-02-13", zoneId);
+
+        List<Candle> weekly = csvDataBase.load(friday, friday, Stock.TTE, TimeFrame.WK);
+
+        assertEquals(1, weekly.size());
+        assertCandle(candle("2026-02-13", 10, 20, 5, 14, 1500), weekly.getFirst());
+    }
+
+    @Test
+    @DisplayName("Sauvegarder une semaine ne modifie pas la bougie journalière du vendredi, et inversement")
+    void shouldKeepWeeklyAndDailyApart() throws LoadingException {
+        Candle day = candle("2026-02-13", 13, 15, 12, 14, 500);
+        Candle week = candle("2026-02-13", 10, 20, 5, 14, 1500);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(day));
+        csvDataBase.save(Stock.TTE, TimeFrame.WK, List.of(week));
+
+        assertCandle(day, csvDataBase.load(day.timestamp(), day.timestamp(), Stock.TTE, TimeFrame.D).getFirst());
+        assertCandle(week, csvDataBase.load(day.timestamp(), day.timestamp(), Stock.TTE, TimeFrame.WK).getFirst());
+    }
+
+    // Le fichier hebdomadaire s'arrête au 13/02, les bougies journalières vont jusqu'au 20/02.
+    @Test
+    @DisplayName("Un fichier hebdomadaire trop court laisse la place aux bougies journalières")
+    void shouldUseDailyCandlesWhenWeeklyFileIsTooShort() throws LoadingException {
+        csvDataBase.save(Stock.TTE, TimeFrame.WK, List.of(flatCandle("2026-02-13", 1)));
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-02-13", 13), flatCandle("2026-02-20", 20)));
+
+        List<Candle> weekly = csvDataBase.load(TimeTools.fromDayStringToLong("2026-02-13", zoneId),
+                TimeTools.fromDayStringToLong("2026-02-20", zoneId), Stock.TTE, TimeFrame.WK);
+
+        assertEquals(List.of(13.0, 20.0), weekly.stream().map(Candle::close).toList());
+    }
+
+    // Fausse bougie du 25/12, laissée dans les anciens fichiers par une sauvegarde hebdomadaire.
+    @Test
+    @DisplayName("Une bougie journalière datée d'un jour férié n'entre pas dans la semaine")
+    void shouldIgnoreCandleOnHoliday() throws LoadingException {
+        long christmas = TimeTools.fromDayStringToLong("2026-12-25", zoneId);
+        csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-12-24", 24), candle("2026-12-25", 1, 99, 1, 50, 5000)));
+
+        assertCandle(flatCandle("2026-12-25", 24), csvDataBase.load(christmas, christmas, Stock.TTE, TimeFrame.WK).getFirst());
+    }
+
+    private static void assertCandle(Candle expected, Candle actual) {
+        assertAll(
+                () -> assertEquals(expected.timestamp(), actual.timestamp()),
+                () -> assertEquals(expected.open(), actual.open()),
+                () -> assertEquals(expected.high(), actual.high()),
+                () -> assertEquals(expected.low(), actual.low()),
+                () -> assertEquals(expected.close(), actual.close()),
+                () -> assertEquals(expected.volume(), actual.volume()));
+    }
+
+    private Candle candle(String day, double open, double high, double low, double close, double volume) {
+        return Candle.ofPrice(Stock.TTE, TimeTools.fromDayStringToLong(day, zoneId), open, high, low, close, volume);
+    }
+
     private Candle flatCandle(String day, double price) {
         return Candle.ofPrice(Stock.TTE, TimeTools.fromDayStringToLong(day, zoneId), price, price, price, price, 1.0);
     }

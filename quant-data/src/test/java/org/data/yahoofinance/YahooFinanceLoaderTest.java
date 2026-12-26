@@ -135,7 +135,7 @@ class YahooFinanceLoaderTest {
 
             // Vérifie que la lecture Weekly consomme la donnée altérée du CSV
             List<Candle> weeklyCandles = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.WK);
-            assertEquals(injectedCandle, weeklyCandles.get(weeklyCandles.size() - 1));
+            assertEquals(injectedCandle.close(), weeklyCandles.getLast().close());
         }
     }
 
@@ -155,8 +155,8 @@ class YahooFinanceLoaderTest {
     }
 
     @Test
-    @DisplayName("Devrait utiliser les données 'WEEK' pour la fréquence 'DAY'")
-    void shouldUseWeekDataAlsoForDayTick() throws LoadingException, DataContextException {
+    @DisplayName("Les données 'WEEK' ne servent pas pour la fréquence 'DAY'")
+    void shouldNotUseWeekDataForDayTick() throws LoadingException, DataContextException {
         // Given
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         long start = TimeTools.fromDayStringToLong("2026-08-11", zone);
@@ -180,12 +180,8 @@ class YahooFinanceLoaderTest {
         assertEquals(1, ticks.size());
 //        la donnée est time stampé du 10 Aoutmais la valeur recu est celle du 14 Aout (Daily) mais time stampé au Lundi du debut de semaine
 
-
-        // When
-        ticks = loaderCsv.load(startFriday, endFriday, Stock.TTE, TimeFrame.D);
-
-        // Then
-        assertEquals(1, ticks.size());
+        // When / Then
+        assertThrows(LoadingException.class, () -> loaderCsv.load(startFriday, endFriday, Stock.TTE, TimeFrame.D));
     }
 
     @ParameterizedTest
