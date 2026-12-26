@@ -43,6 +43,11 @@ class CompositeCandleTimeSerieTest {
         public long getTimeStamp(int index) {
             return timestamps[index];
         }
+
+        @Override
+        public int floorIndex(long timestamp) {
+            throw new UnsupportedOperationException("Non utilisé par ces tests");
+        }
     }
 
 

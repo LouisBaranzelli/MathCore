@@ -163,6 +163,11 @@ class TimeFrameAlignerTest {
         public long getTimeStamp(int index) {
             return index * 1000L; // Simulation d'index temporels linéaires
         }
+
+        @Override
+        public int floorIndex(long timestamp) {
+            throw new UnsupportedOperationException("Non utilisé par ces tests");
+        }
     }
 
     // Mock pour capturer ce que l'Aligner envoie à la stratégie
