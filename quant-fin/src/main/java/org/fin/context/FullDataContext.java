@@ -52,15 +52,16 @@ public class FullDataContext implements DataContext {
     }
 
     /**
-     * Charge les instruments sur une grille commune par unité de temps. Un instrument qu'aucun loader ne
-     * fournit est ignoré (voir {@link #getPercentLoaded}).
+     * Charge les instruments sur une grille commune par unité de temps. Tous les instruments demandés doivent être
+     * chargés : un instrument absent fausserait en silence les calculs qui suivent.
      *
      * @param gridMode dates retenues : celles de tous les instruments, ou celles d'au moins un
      * @param maxCompletedShare part maximale des dates de la grille à compléter, par instrument et par unité de temps, dans
      *                          [0, 1]. Toute date sans bougie compte, y compris hors des heures de l'instrument
-     * @throws DataContextException si les instruments n'ont aucune date commune sur une unité de temps, si aucune
-     *                              bougie n'y est clôturée à {@code end}, ou si les données d'un instrument sont
-     *                              trop incomplètes
+     * @throws DataContextException si aucun loader ne fournit un des instruments (l'erreur nomme tous les absents), si
+     *                              les instruments n'ont aucune date commune sur une unité de temps, si aucune bougie
+     *                              n'y est clôturée à {@code end}, ou si les données d'un instrument sont trop
+     *                              incomplètes
      */
     public FullDataContext(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, List<TimeFrame> timeFrames, CommonGridMode gridMode, double maxCompletedShare) throws DataContextException {
 
@@ -82,6 +83,7 @@ public class FullDataContext implements DataContext {
         }
 
         this.initialSizeInstruments = instruments.size();
+        Map<Instrument, LoadingException> failures = new LinkedHashMap<>();
         for (Instrument instrument : instruments) {
             DataContainer dataContainer;
             try {
@@ -91,8 +93,12 @@ public class FullDataContext implements DataContext {
                 logger.error("[CONTEXT] incompleteData ticker={} reason={}", instrument.getTicker(), e.getMessage());
                 throw new DataContextException("Incomplete data: " + e.getMessage(), e);
             } catch (LoadingException e) {
-                logger.warn("[CONTEXT] Failed to load {}: {}", instrument.getLabel(), e.getMessage());
+                logger.error("[CONTEXT] loadingFailed ticker={} reason={}", instrument.getTicker(), e.getMessage());
+                failures.put(instrument, e);
             }
+        }
+        if (!failures.isEmpty()) {
+            throw notLoaded(failures);
         }
         logger.info("[CONTEXT] End of the loading context - {}", getDescription());
     }
@@ -105,13 +111,6 @@ public class FullDataContext implements DataContext {
             throw new IllegalArgumentException("time frame not loaded: " + timeFrame);
         }
         return new CandleTimeGrid(grid, timeFrame);
-    }
-
-    /** 0 si aucun instrument n'a pu être chargé : la grille existe, mais aucune série ne la porte. */
-    @Override
-    public int getSize(TimeFrame timeFrame) {
-        int size = getTimeGrid(timeFrame).grid().size();
-        return data.isEmpty() ? 0 : size;
     }
 
     @Override
@@ -142,6 +141,14 @@ public class FullDataContext implements DataContext {
         return  initialSizeInstruments > 0
                 ? MathUtil.round((double) getInstruments().size() * 100 / initialSizeInstruments, 1)
                 : 0.0;
+    }
+
+    /** Erreur qui nomme chaque instrument absent, avec la raison donnée par les loaders. */
+    private static DataContextException notLoaded(Map<Instrument, LoadingException> failures) {
+        String details = failures.entrySet().stream()
+                .map(failure -> failure.getKey().getLabel() + " [" + failure.getValue().getMessage() + "]")
+                .collect(Collectors.joining(", "));
+        return new DataContextException("Instruments not loaded: " + details, failures.values().iterator().next());
     }
 
     /** Dates communes aux instruments, jusqu'à la dernière bougie clôturée à {@code end}. */
