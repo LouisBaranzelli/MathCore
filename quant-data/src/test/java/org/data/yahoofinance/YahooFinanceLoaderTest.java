@@ -101,18 +101,18 @@ class YahooFinanceLoaderTest {
         @DisplayName("Devrait réutiliser les données enregistrées dans le cache CSV")
         void shouldPersistAndRetrieveFromCsvCache() throws LoadingException {
             long start = TimeTools.fromDayStringToLong("2026-08-03", parisZone);
-            long end7th = TimeTools.fromDayStringToLong("2026-08-07", parisZone);
-            long end6th = TimeTools.fromDayStringToLong("2026-08-06", parisZone);
+            long end7th = TimeTools.fromDayStringToLong("2026-08-10", parisZone);
+            long end6th = TimeTools.fromDayStringToLong("2026-08-07", parisZone);
 
             List<Candle> initialCandles = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.D);
             Candle candle7th = initialCandles.get(initialCandles.size() - 1);
             Candle candle6th = initialCandles.get(initialCandles.size() - 2);
 
             // Rechargement depuis le cache
-            List<Candle> cached7th = yahooFinanceLoader.load(start, end7th, Stock.TTE, TimeFrame.D);
+            List<Candle> cached7th = loaderCsv.load(start, end7th, Stock.TTE, TimeFrame.D);
             assertEquals(candle7th, cached7th.get(cached7th.size() - 1));
 
-            List<Candle> cached6th = yahooFinanceLoader.load(start, end6th, Stock.TTE, TimeFrame.D);
+            List<Candle> cached6th = loaderCsv.load(start, end6th, Stock.TTE, TimeFrame.D);
             assertEquals(candle6th, cached6th.get(cached6th.size() - 1));
         }
 
@@ -198,8 +198,8 @@ class YahooFinanceLoaderTest {
         }
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         // Attention si date trop ancienne data à la minute non disponible et fait échouer les tests
-        long start = TimeTools.fromDateTimeStringToLong("2026-10-23T10:30:00", zone);
-        long end = TimeTools.fromDateTimeStringToLong("2026-10-23T15:30:00", zone);
+        long start = TimeTools.fromDateTimeStringToLong("2026-12-23T10:30:00", zone);
+        long end = TimeTools.fromDateTimeStringToLong("2026-12-23T15:30:00", zone);
 
         DataLoader csvLoader = new CsvInstrumentDataBase(tempDir);
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(csvLoader, (DataSaver) csvLoader);

@@ -1,11 +1,12 @@
 package org.fin.candles;
 
+import lombok.EqualsAndHashCode;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
 
 import java.util.Random;
 
-
+@EqualsAndHashCode
 public class Candle implements Comparable<Candle> {
 
     private final Instrument instrument;
