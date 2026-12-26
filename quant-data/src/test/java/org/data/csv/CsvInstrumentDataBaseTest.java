@@ -1,6 +1,7 @@
 package org.data.csv;
 
 import org.fin.loading.LoadingException;
+import org.fin.instruments.Indicator;
 import org.fin.instruments.Stock;
 import org.fin.candles.Candle;
 import org.fin.calendar.AlignerService;
@@ -9,10 +10,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.timeserie.TimeFrame;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -248,6 +252,36 @@ class CsvInstrumentDataBaseTest {
         csvDataBase.save(Stock.TTE, TimeFrame.D, List.of(flatCandle("2026-12-24", 24), candle("2026-12-25", 1, 99, 1, 50, 5000)));
 
         assertCandle(flatCandle("2026-12-25", 24), csvDataBase.load(christmas, christmas, Stock.TTE, TimeFrame.WK).getFirst());
+    }
+
+    // Airbus est coté à Paris et à Francfort sous le même nom : un fichier commun mélangerait les deux cours.
+    @Test
+    @DisplayName("Deux cotations d'une même société dans deux pays ont chacune leur fichier")
+    void shouldSeparateListingsByCountry() throws LoadingException {
+        Candle paris = flatCandle("2026-02-13", 180);
+        Candle frankfurt = flatCandle("2026-02-13", 181);
+        csvDataBase.save(Stock.AIR, TimeFrame.D, List.of(paris));
+        csvDataBase.save(Stock.AIR_DE, TimeFrame.D, List.of(frankfurt));
+
+        assertCandle(paris, csvDataBase.loadAll(Stock.AIR, TimeFrame.D).getFirst());
+        assertCandle(frankfurt, csvDataBase.loadAll(Stock.AIR_DE, TimeFrame.D).getFirst());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"D, Airbus_FR 1 Day.csv", "WK, Airbus_FR 1 Week.csv", "HR, Airbus_FR 1 Hour.csv"})
+    @DisplayName("Le fichier porte le nom de l'action, son pays et la période")
+    void shouldNameFileAfterLabelAndCountry(TimeFrame timeFrame, String fileName) {
+        csvDataBase.save(Stock.AIR, timeFrame, List.of(flatCandle("2026-02-13", 180)));
+
+        assertTrue(Files.exists(tempDir.resolve(fileName)));
+    }
+
+    @Test
+    @DisplayName("Un instrument sans pays garde son seul nom")
+    void shouldNameFileAfterLabelWithoutCountry() {
+        csvDataBase.save(Indicator.VIX, TimeFrame.D, List.of(flatCandle("2026-02-13", 18)));
+
+        assertTrue(Files.exists(tempDir.resolve("CBOE Volatility Index 1 Day.csv")));
     }
 
     private static void assertCandle(Candle expected, Candle actual) {
