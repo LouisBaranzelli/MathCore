@@ -8,7 +8,8 @@ public enum Country {
     IT("Italie"),
     ES("Espagne"),
     BE("Belgique"),
-    CH("Suisse");
+    CH("Suisse"),
+    US("États-Unis");
 
     @Getter
     private final String name;
