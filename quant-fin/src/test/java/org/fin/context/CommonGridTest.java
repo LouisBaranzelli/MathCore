@@ -46,7 +46,7 @@ class CommonGridTest {
     private record LoaderWithHoles(Set<Integer> missing) implements DataLoader {
         @Override
         public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame) throws LoadingException {
-            if (instrument.getTicker().equals("UNKNOWN")) {
+            if (instrument.getTicker().startsWith("UNKNOWN")) {
                 throw new LoadingException("unknown instrument");
             }
             List<Long> dates = VectorDataLoader.validDates(instrument, timeFrame, start, end);
@@ -120,16 +120,18 @@ class CommonGridTest {
                 List.of(LONDON, tokyo), List.of(TimeFrame.HR)));
     }
 
+    // LONDON se charge, les deux autres non : le message doit nommer les deux, pas seulement le premier.
     @Test
-    @DisplayName("Un instrument qu'aucun loader ne fournit est ignoré, sans erreur")
-    void shouldIgnoreInstrumentWithoutLoader() throws DataContextException {
-        Instrument unknown = new TestInstrument("UNKNOWN", ZoneIdEnum.EUROPE_PARIS);
+    @DisplayName("Des instruments qu'aucun loader ne fournit lèvent une erreur qui les nomme tous")
+    void shouldRejectInstrumentsWithoutLoader() {
+        Instrument first = new TestInstrument("UNKNOWN 1", ZoneIdEnum.EUROPE_PARIS);
+        Instrument second = new TestInstrument("UNKNOWN 2", ZoneIdEnum.EUROPE_PARIS);
 
-        FullDataContext context = new FullDataContext(START, END, new LastObservationCarriedForwardStrategy(FIVE_DAYS, 0.0),
-                List.of(new LoaderWithHoles(Set.of())), List.of(LONDON, unknown), List.of(TimeFrame.D));
+        DataContextException error = assertThrows(DataContextException.class, () -> new FullDataContext(START, END,
+                new LastObservationCarriedForwardStrategy(FIVE_DAYS, 0.0), List.of(new LoaderWithHoles(Set.of())),
+                List.of(first, LONDON, second), List.of(TimeFrame.D)));
 
-        assertEquals(Set.of(LONDON), context.getInstruments());
-        assertEquals(20, context.getSize(TimeFrame.D));
+        assertEquals("Instruments not loaded: UNKNOWN 1 [unknown instrument;], UNKNOWN 2 [unknown instrument;]", error.getMessage());
     }
 
     private static FullDataContext context(long start, long end, Set<Integer> missing, TimeFrame timeFrame) throws DataContextException {
