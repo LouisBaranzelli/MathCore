@@ -36,7 +36,7 @@ final class WeeklyCandleAggregator {
     static List<Candle> aggregate(List<Candle> daily, Instrument instrument) {
         log.trace("{} aggregateStart ticker={} size={}", LOG_TAG, instrument.getTicker(), daily.size());
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner aligner = AlignerService.get();
+        TimeFrameAligner aligner = AlignerService.get(instrument);
 
         Map<LocalDate, List<Candle>> weeks = new TreeMap<>();
         for (Candle candle : daily) {
