@@ -4,7 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,13 +34,38 @@ class InstrumentServiceZoneTest {
                 .allMatch(stock -> stock.getField() == Field.BANKS && stock.getCountry().getZone() == Zone.EUROPE));
     }
 
-    @Test
-    @DisplayName("Les zones se partagent toutes les actions d'un domaine, sans perte ni doublon")
-    void shouldPartitionFieldBetweenZones() {
-        int europe = InstrumentService.findByFieldAndZone(Field.BANKS, Zone.EUROPE).size();
-        int america = InstrumentService.findByFieldAndZone(Field.BANKS, Zone.AMERICA).size();
+    /** Sur tous les domaines : une double cotation ajoutée plus tard dans {@link Stock} fait échouer ce test. */
+    @ParameterizedTest
+    @EnumSource(Zone.class)
+    @DisplayName("Une société n'apparaît qu'une fois par zone, même cotée sur deux places")
+    void shouldKeepOneListingPerCompany(Zone zone) {
+        List<String> labels = Arrays.stream(Field.values())
+                .flatMap(field -> InstrumentService.findByFieldAndZone(field, zone).stream())
+                .map(Instrument::getLabel)
+                .toList();
 
-        assertEquals(InstrumentService.findByField(Field.BANKS).size(), europe + america);
+        assertEquals(labels.stream().distinct().toList(), labels);
+    }
+
+    @Test
+    @DisplayName("Garde Shell en euros, et une seule classe d'actions d'Alphabet")
+    void shouldKeepChosenListing() {
+        List<Instrument> oil = InstrumentService.findByFieldAndZone(Field.OIL_GAS_CONSUMABLE_FUELS, Zone.EUROPE);
+        List<Instrument> media = InstrumentService.findByFieldAndZone(Field.INTERACTIVE_MEDIA_SERVICES, Zone.AMERICA);
+
+        assertTrue(oil.contains(Stock.SHELL) && !oil.contains(Stock.SHEL));
+        assertTrue(media.contains(Stock.GOOGL) && !media.contains(Stock.GOOG));
+    }
+
+    @Test
+    @DisplayName("Seules les cotations secondaires sont retirées : 14 actions sur l'ensemble des zones")
+    void shouldOnlyRemoveSecondaryListings() {
+        long selected = Arrays.stream(Field.values())
+                .mapToLong(field -> InstrumentService.findByFieldAndZone(field, Zone.EUROPE).size()
+                        + InstrumentService.findByFieldAndZone(field, Zone.AMERICA).size())
+                .sum();
+
+        assertEquals(Stock.values().length - 14, selected);
     }
 
     @Test
