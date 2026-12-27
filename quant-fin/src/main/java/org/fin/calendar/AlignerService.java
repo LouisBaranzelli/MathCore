@@ -24,12 +24,22 @@ public class AlignerService {
         return new StandardFinancialBusinessDayAligner(DayOfWeek.FRIDAY, holidaysOf(instrument));
     }
 
-    /** Un instrument sans pays, ou d'un pays sans calendrier propre, garde les fériés fixes communs. */
+    /** Un instrument sans pays garde les fériés fixes communs. */
     private static Predicate<ZonedDateTime> holidaysOf(Instrument instrument){
-        if (instrument instanceof GeographicInstrument geographic && geographic.getCountry() == Country.US) {
-            return UsMarketHolidays::isHoliday;
-        }
-        return TradingBusinessDayUtil::isFixedHoliday;
+        return instrument instanceof GeographicInstrument geographic
+                ? holidaysOf(geographic.getCountry())
+                : TradingBusinessDayUtil::isFixedHoliday;
+    }
+
+    /** Sans cas par défaut : ajouter un pays oblige à choisir son calendrier. */
+    static Predicate<ZonedDateTime> holidaysOf(Country country){
+        return switch (country) {
+            case US -> UsMarketHolidays::isHoliday;
+            case CA -> CanadaMarketHolidays::isHoliday;
+            case GB -> UkMarketHolidays::isHoliday;
+            case NL -> NetherlandsMarketHolidays::isHoliday;
+            case FR, DE, IT, ES, BE, CH -> EuropeanMarketHolidays::isHoliday;
+        };
     }
 
     public static Predicate<Long> getValidDatePredicateBasedOnAligner(Instrument instrument, TimeFrame timeFrame){

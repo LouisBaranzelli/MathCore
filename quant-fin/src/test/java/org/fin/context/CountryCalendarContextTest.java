@@ -29,10 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @DisplayName("Contexte avec un calendrier par pays")
 class CountryCalendarContextTest {
 
-    // Fermetures réelles de mars à mai 2026. Pour Paris, celles du calendrier commun, sans le Vendredi saint.
+    // Fermetures réelles de mars à mai 2026.
     private static final Map<Instrument, Set<LocalDate>> CLOSED = Map.of(
             Stock.AAPL, Set.of(LocalDate.parse("2026-04-03"), LocalDate.parse("2026-05-25")),
-            Stock.TTE, Set.of(LocalDate.parse("2026-05-01")));
+            Stock.TTE, Set.of(LocalDate.parse("2026-04-03"), LocalDate.parse("2026-04-06"), LocalDate.parse("2026-05-01")));
 
     @Test
     @DisplayName("Un contexte américain finissant le Vendredi saint s'arrête au jeudi, sans date à compléter")
@@ -53,17 +53,17 @@ class CountryCalendarContextTest {
         assertEquals(0, dates(fr, Stock.TTE, TimeFrame.D).stream().filter(mayFirst::equals).count());
     }
 
-    // Du 30/03 au 29/05 : 45 jours de semaine, moins le 03/04 et le 25/05 (US) et le 01/05 (FR).
+    // Du 30/03 au 29/05 : 45 jours de semaine, moins le 03/04 (US et FR), le 06/04 et le 01/05 (FR) et le 25/05 (US).
     @Test
     @DisplayName("Un contexte France et États-Unis garde les jours où les deux bourses sont ouvertes")
     void shouldKeepDaysOpenInBothCountries() throws DataContextException {
         FullDataContext context = context("2026-03-29T12:00:00", "2026-05-30T00:00:00", TimeFrame.D, Stock.AAPL, Stock.TTE);
 
-        assertEquals(42, dates(context, Stock.AAPL, TimeFrame.D).size());
+        assertEquals(41, dates(context, Stock.AAPL, TimeFrame.D).size());
         assertEquals(dates(context, Stock.TTE, TimeFrame.D), dates(context, Stock.AAPL, TimeFrame.D));
     }
 
-    // Vendredis fériés différents (03/04 aux États-Unis, 01/05 en France) : la semaine reste datée du vendredi partout.
+    // Vendredis fériés : le 03/04 dans les deux pays, le 01/05 en France seulement : la semaine reste datée du vendredi partout.
     @Test
     @DisplayName("Un vendredi férié dans un seul pays ne supprime aucune semaine commune")
     void shouldKeepEveryWeek() throws DataContextException {

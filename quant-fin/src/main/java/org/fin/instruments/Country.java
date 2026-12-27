@@ -9,7 +9,10 @@ public enum Country {
     ES("Espagne"),
     BE("Belgique"),
     CH("Suisse"),
-    US("États-Unis");
+    NL("Pays-Bas"),
+    GB("Royaume-Uni"),
+    US("États-Unis"),
+    CA("Canada");
 
     @Getter
     private final String name;
