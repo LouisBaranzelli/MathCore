@@ -1,6 +1,8 @@
 package org.fin.loading;
 
-public class NotLastDataException extends Throwable {
-    public NotLastDataException(String format) {
+/** La dernière bougie attendue manque : l'instrument est refusé, même si toutes les autres dates sont présentes. */
+public class NotLastDataException extends LoadingException {
+    public NotLastDataException(String message) {
+        super(message);
     }
 }
