@@ -759,7 +759,6 @@ public enum Stock implements GeographicInstrument {
     VST("VST", "Vistra Corp.", Field.ELECTRIC_UTILITIES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VTR("VTR", "Ventas", Field.EQUITY_REAL_ESTATE_INVESTMENT_TRUSTS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VTRS("VTRS", "Viatris", Field.PHARMACEUTICALS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
-    VYLR("VYLR", "Vylor", Field.FOOD_PRODUCTS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VZ("VZ", "Verizon", Field.DIVERSIFIED_TELECOMMUNICATION_SERVICES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     WAB("WAB", "Wabtec", Field.MACHINERY, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     WAT("WAT", "Waters Corporation", Field.LIFE_SCIENCES_TOOLS_SERVICES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
@@ -788,7 +787,7 @@ public enum Stock implements GeographicInstrument {
 
     // --- Nasdaq 100, hors S&P 500 (composition au 21/12/2026) ---
     ALAB("ALAB", "Astera Labs", Field.SEMICONDUCTORS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
-    ANT("ANT", "Anthropic", Field.SOFTWARE, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
+//    ANT("ANT", "Anthropic", Field.SOFTWARE, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     ARM("ARM", "Arm Holdings", Field.SEMICONDUCTORS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     ASML("ASML", "ASML Holding", Field.SEMICONDUCTOR_EQUIPMENT, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     CCEP("CCEP", "Coca-Cola Europacific Partners", Field.BEVERAGES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
