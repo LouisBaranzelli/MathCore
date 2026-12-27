@@ -50,6 +50,7 @@ class DealChartsTest {
         System.setProperty("java.awt.headless", "true");
     }
 
+    // La bourse de Paris est fermée les 25 et 26 : la bougie 97 est celle du lundi 23.
     @Test
     @DisplayName("Le PNG porte la stratégie, la date d'entrée et les instruments, dans un dossier daté de l'exécution")
     void shouldNameFolderAndFile() throws IOException {
@@ -57,7 +58,7 @@ class DealChartsTest {
 
         assertEquals(root, folder.getParent());
         assertTrue(folder.getFileName().toString().matches("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"));
-        assertEquals(List.of("Pairs_2024-12-24_TotalEnergies_BNP-Paribas.png"), files(folder));
+        assertEquals(List.of("Pairs_2024-12-23_TotalEnergies_BNP-Paribas.png"), files(folder));
     }
 
     @Test
