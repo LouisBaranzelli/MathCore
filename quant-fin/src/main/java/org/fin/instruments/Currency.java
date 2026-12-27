@@ -8,6 +8,9 @@ public enum Currency {
     CHF("Franc Suisse", "CHF"),
     USD("US Dollar", "$"),
     GBP("British Pound", "£"),
+    /** Penny, 1/100 de livre : unité des cours de la bourse de Londres. */
+    GBX("Penny Sterling", "p"),
+    CAD("Canadian Dollar", "CA$"),
     JPY("Japanese Yen", "¥");
 
     private final String name;
