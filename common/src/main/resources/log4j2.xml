@@ -8,7 +8,15 @@
     </Appenders>
 
     <Loggers>
-        <Logger name="org" level="INFO"/>
+        <!-- Finance et données : étapes métier seulement -->
+        <Logger name="org.fin" level="INFO"/>
+        <Logger name="org.data" level="INFO"/>
+
+        <!-- Modules de calcul et utilitaires : détail complet -->
+        <Logger name="org.math" level="DEBUG"/>
+        <Logger name="org.series" level="DEBUG"/>
+        <Logger name="org.statistics" level="DEBUG"/>
+        <Logger name="org.common" level="DEBUG"/>
 
         <Root level="INFO">
             <AppenderRef ref="Console"/>
