@@ -113,7 +113,7 @@ public class DataContainerFactory {
     }
 
     /** Seule une bougie datée exactement comme la grille compte comme présente. */
-    private void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException {
+    private void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException, NotLastDataException {
         Set<Long> available = Arrays.stream(observations).map(Observation::getDateTime).collect(Collectors.toSet());
         long completed = IntStream.range(0, grid.size()).filter(i -> !available.contains(grid.getTimeStamp(i))).count();
         double share = (double) completed / grid.size();
@@ -122,6 +122,12 @@ public class DataContainerFactory {
             throw new IncompleteDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
                     instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * maxCompletedShare));
         }
+        if (!Arrays.stream(observations).anyMatch(observation ->
+                    grid.getTimeStamp(grid.size() -1) == observation.getDateTime())){
+            throw new NotLastDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
+                    instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * maxCompletedShare));
+        }
+
         if (completed > 0) {
             log.warn("{} datesCompleted ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
         }

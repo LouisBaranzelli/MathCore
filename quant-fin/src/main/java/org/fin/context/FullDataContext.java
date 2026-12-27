@@ -91,16 +91,17 @@ public class FullDataContext implements DataContext {
                 data.put(instrument, dataContainer);
             } catch (IncompleteDataException e) {
                 logger.error("[CONTEXT] incompleteData ticker={} reason={}", instrument.getTicker(), e.getMessage());
-                throw new DataContextException("Incomplete data: " + e.getMessage(), e);
+                failures.put(instrument, e);
+//                throw new DataContextException("Incomplete data: " + e.getMessage(), e);
             } catch (LoadingException e) {
                 logger.error("[CONTEXT] loadingFailed ticker={} reason={}", instrument.getTicker(), e.getMessage());
                 failures.put(instrument, e);
             }
         }
+        logger.info("[CONTEXT] End of the loading context - {}", getDescription());
         if (!failures.isEmpty()) {
             throw notLoaded(failures);
         }
-        logger.info("[CONTEXT] End of the loading context - {}", getDescription());
     }
 
     @Override
