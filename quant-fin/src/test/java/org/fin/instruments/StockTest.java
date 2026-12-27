@@ -7,11 +7,12 @@ import org.series.ZoneIdEnum;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Cohérence des constantes de {@link Stock}, en particulier des actions américaines. */
+/** Cohérence des constantes de {@link Stock}. */
 @DisplayName("Cohérence des actions")
 class StockTest {
 
@@ -55,8 +56,58 @@ class StockTest {
     }
 
     @Test
-    @DisplayName("Les libellés américains sont des noms de fichier valides sous Windows")
+    @DisplayName("Les libellés sont des noms de fichier valides sous Windows")
     void shouldHaveFileSafeLabels() {
-        assertTrue(US_STOCKS.stream().noneMatch(stock -> stock.getLabel().matches(".*[\\\\/:*?\"<>|].*")));
+        assertTrue(Arrays.stream(Stock.values()).noneMatch(stock -> stock.getLabel().matches(".*[\\\\/:*?\"<>|].*")));
+    }
+
+    // Yahoo donne les cours de Londres en pence : une devise GBP fausserait toute conversion d'un facteur 100.
+    @Test
+    @DisplayName("Les actions britanniques sont en pence, à l'heure de Londres, sauf Metlen cotée en euros")
+    void shouldUsePenceAndLondonTime() {
+        List<Stock> british = stocksOf(Country.GB);
+
+        assertEquals(100, british.size());
+        assertEquals(Currency.EUR, Stock.MTLN.getCurrency());
+        assertTrue(british.stream().filter(stock -> stock != Stock.MTLN).allMatch(stock -> stock.getCurrency() == Currency.GBX));
+        assertTrue(british.stream().allMatch(stock -> stock.getTicker().endsWith(".L")
+                && stock.getZoneIdEnum() == ZoneIdEnum.EUROPE_LONDON));
+    }
+
+    @Test
+    @DisplayName("Les actions néerlandaises sont en euros, à l'heure d'Amsterdam")
+    void shouldUseEuroAndAmsterdamTime() {
+        List<Stock> dutch = stocksOf(Country.NL);
+
+        assertEquals(29, dutch.size());
+        assertTrue(dutch.stream().allMatch(stock -> stock.getTicker().endsWith(".AS")
+                && stock.getCurrency() == Currency.EUR
+                && stock.getZoneIdEnum() == ZoneIdEnum.EUROPE_PARIS));
+    }
+
+    @Test
+    @DisplayName("Les actions canadiennes sont en dollars canadiens, à l'heure de Toronto")
+    void shouldUseCanadianDollarAndTorontoTime() {
+        List<Stock> canadian = stocksOf(Country.CA);
+
+        assertEquals(60, canadian.size());
+        assertTrue(canadian.stream().allMatch(stock -> stock.getTicker().endsWith(".TO")
+                && stock.getCurrency() == Currency.CAD
+                && stock.getZoneIdEnum() == ZoneIdEnum.AMERICA_TORONTO));
+    }
+
+    // Le seul point permis est celui de la place de cotation : BT.A s'écrit BT-A.L chez Yahoo.
+    @Test
+    @DisplayName("Les classes d'actions de Londres et Toronto s'écrivent avec un tiret")
+    void shouldUseDashForShareClassWithExchangeSuffix() {
+        assertEquals("BT-A.L", Stock.BT_A.getTicker());
+        assertEquals("TECK-B.TO", Stock.TECK_B.getTicker());
+        assertTrue(Stream.of(Country.GB, Country.NL, Country.CA)
+                .flatMap(country -> stocksOf(country).stream())
+                .allMatch(stock -> stock.getTicker().matches("[A-Z0-9-]+\\.(L|AS|TO)")));
+    }
+
+    private static List<Stock> stocksOf(Country country) {
+        return Arrays.stream(Stock.values()).filter(stock -> stock.getCountry() == country).toList();
     }
 }
