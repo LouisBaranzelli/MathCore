@@ -62,7 +62,7 @@ public class MaximumLikelihoodEstimator {
             SymmetricMatrix hessian = finiteDifferenceHessianCalculator.computeHessian(nllFunction, thetaHat);
             Matrix covarianceMatrix = hessian.invert();
 
-            log.debug("{} estimateCompleted model={} thetaHat={}", LOG_TAG, parametricModel.getClass().getSimpleName(), thetaHat);
+            log.info("{} estimateCompleted model={} thetaHat={}", LOG_TAG, parametricModel.getClass().getSimpleName(), thetaHat);
 
             VectorPointEstimate vectorPointEstimate = new VectorPointEstimate(thetaHat, covarianceMatrix, sampleSize);
             return new MleResult(vectorPointEstimate, -result.minCost());

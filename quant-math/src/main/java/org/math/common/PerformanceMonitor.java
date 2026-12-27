@@ -27,7 +27,7 @@ public final class PerformanceMonitor {
             result = task.get();
         } finally {
             long durationMs = (System.nanoTime() - startTime) / 1_000_000;
-            log.debug("{} performanceMeasured operation={} durationMs={}", logTag, operation, durationMs);
+            log.info("{} performanceMeasured operation={} durationMs={}", logTag, operation, durationMs);
         }
         return result;
     }

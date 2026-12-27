@@ -180,7 +180,7 @@ public final class AugmentedDickeyFullerTest {
         double pValue = distribution.cdf(tau);
 
         AdfResult result = new AdfResult(new HypothesisTestResult(tau, pValue), gamma, lags, rowCount);
-        log.debug("{} testCompleted tau={} pValue={} gamma={} rows={}", LOG_TAG, tau, pValue, gamma, rowCount);
+        log.info("{} testCompleted tau={} pValue={} gamma={} rows={}", LOG_TAG, tau, pValue, gamma, rowCount);
         return result;
     }
 

@@ -28,6 +28,6 @@ log.debug("{} computeCompleted result={}", LOG_TAG, result);
 |---|---|
 | `trace` | Entrée de méthode, avec ses arguments |
 | `debug` | Sortie de méthode, validation d'arguments, état intermédiaire de diagnostic |
-| `info` | Étape métier terminée, dans `quant-fin` et `quant-data` seulement ; ailleurs, un calcul terminé se logge en `debug` |
+| `info` | Étape métier ou calcul clé terminé |
 | `warn` | Situation anormale mais récupérable (approximation, convergence lente, donnée imputée) |
 | `error` | Rejet d'un argument invalide ou nul, levée d'exception |

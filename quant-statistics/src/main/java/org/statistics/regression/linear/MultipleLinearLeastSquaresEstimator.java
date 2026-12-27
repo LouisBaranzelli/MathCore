@@ -76,7 +76,7 @@ public class MultipleLinearLeastSquaresEstimator implements MatrixRegressionEsti
                 betaHat, sigma, covMatrix, residuals, rSquared, n, k
         );
 
-        log.debug("{} fitCompleted size={} covariates={} sigma={} rSquared={}", LOG_TAG, n, k, sigma, rSquared);
+        log.info("{} fitCompleted size={} covariates={} sigma={} rSquared={}", LOG_TAG, n, k, sigma, rSquared);
         return result;
     }
 

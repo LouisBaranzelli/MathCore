@@ -45,7 +45,7 @@ public class TimeSeriesFactory {
         TimeGrid timeGrid = TimeGridFactory.create(firstZoneDateTime, lastZoneDateTime, timeGridValidDatePredicate, timeFrame, zoneId);
         TimeSeriesAligner timeSeriesAligner = new TimeSeriesAligner(imputationStrategy);
         DoubleTimeSerie result = timeSeriesAligner.align(observations, timeGrid);
-        log.debug("{} createCompleted observations={} size={} timeFrame={}", LOG_TAG, observations.length, result.size(), timeFrame);
+        log.info("{} createCompleted observations={} size={} timeFrame={}", LOG_TAG, observations.length, result.size(), timeFrame);
         return result;
     }
 
@@ -56,7 +56,7 @@ public class TimeSeriesFactory {
         TimeGrid timeGrid = TimeGridFactory.create(lastZoneDateTime, size, validDate, timeFrame, observations[0].getZoneId());
         TimeSeriesAligner timeSeriesAligner = new TimeSeriesAligner(imputationStrategy);
         DoubleTimeSerie result = timeSeriesAligner.align(observations, timeGrid);
-        log.debug("{} createCompleted observations={} size={} timeFrame={}", LOG_TAG, observations.length, result.size(), timeFrame);
+        log.info("{} createCompleted observations={} size={} timeFrame={}", LOG_TAG, observations.length, result.size(), timeFrame);
         return result;
     }
 

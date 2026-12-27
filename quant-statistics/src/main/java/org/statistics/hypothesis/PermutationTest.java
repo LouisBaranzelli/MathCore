@@ -65,7 +65,7 @@ public class PermutationTest {
             }
             double pValue = (double) (extremeCount + 1) / (numberOfPermutations + 1);
 
-            log.debug("{} permutationTestCompleted numberOfPermutations={} extremeCount={} pValue={}", LOG_TAG, numberOfPermutations, extremeCount, pValue);
+            log.info("{} permutationTestCompleted numberOfPermutations={} extremeCount={} pValue={}", LOG_TAG, numberOfPermutations, extremeCount, pValue);
             return pValue;
         });
     }

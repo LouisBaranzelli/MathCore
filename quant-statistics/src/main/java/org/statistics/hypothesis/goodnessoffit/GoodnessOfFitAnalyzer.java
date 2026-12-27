@@ -51,7 +51,7 @@ public class GoodnessOfFitAnalyzer {
         ChiSquareGoodnessOfFitTest testEngine = new ChiSquareGoodnessOfFitTest(distribution);
         ChiSquareTestResult result = testEngine.computeStatistic(binBounds, observedCounts, estimatedParametersCount);
 
-        log.debug("{} testNormalityOrModelCompleted distribution={} size={} statistic={} pValue={}",
+        log.info("{} testNormalityOrModelCompleted distribution={} size={} statistic={} pValue={}",
                 LOG_TAG, distribution.getLabel(), n, result.getStatistic(), result.getPValue());
         return result;
     }

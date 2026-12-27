@@ -74,7 +74,7 @@ public final class EngleGrangerTest {
 
     private static EngleGrangerResult complete(SimpleLinearRegressionResult ols, AdfResult residualTest) {
         EngleGrangerResult result = new EngleGrangerResult(ols.beta0(), ols.beta1(), ols.sigma(), ols.residuals(), residualTest);
-        log.debug("{} testCompleted alpha={} beta={} tau={} pValue={} lags={}", LOG_TAG,
+        log.info("{} testCompleted alpha={} beta={} tau={} pValue={} lags={}", LOG_TAG,
                 result.alpha(), result.beta(), residualTest.tau(), residualTest.pValue(), residualTest.lags());
         return result;
     }

@@ -87,7 +87,7 @@ public class SimpleLinearLeastSquaresEstimator {
                 beta0, beta1, sigma, covarianceMatrix, residuals, rSquared, n
         );
 
-        log.debug("{} fitCompleted beta0={} beta1={} sigma={} rSquared={}", LOG_TAG, beta0, beta1, sigma, rSquared);
+        log.info("{} fitCompleted beta0={} beta1={} sigma={} rSquared={}", LOG_TAG, beta0, beta1, sigma, rSquared);
         return result;
     }
 
