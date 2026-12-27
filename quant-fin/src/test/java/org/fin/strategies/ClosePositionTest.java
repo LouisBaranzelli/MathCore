@@ -7,6 +7,8 @@ import org.fin.instruments.Instrument;
 import org.fin.strategies.pairs.PairTradingCalibration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.series.timeserie.TimeFrame;
 
 import java.util.HashMap;
@@ -68,6 +70,26 @@ class ClosePositionTest {
         exits.clear();
 
         assertEquals(EXITS, closed.exits());
+    }
+
+    @ParameterizedTest(name = "{0} de 100 à {1} : {2}")
+    @CsvSource({"LONG, 110, 0.10", "LONG, 90, -0.10", "SHORT, 110, -0.10", "SHORT, 90, 0.10", "SHORT, 100, 0"})
+    @DisplayName("La variation d'une jambe est positive quand elle gagne, à l'achat comme à la vente à découvert")
+    void shouldSignLegReturnBySide(Side side, double exitPrice, double expected) {
+        // VIX est la jambe dependent : son sens est celui de la position ; DXY prend le sens opposé.
+        FilledLeg leg = new FilledLeg(Indicator.VIX, side, 1.0, flat(100));
+        Side opposite = side == Side.LONG ? Side.SHORT : Side.LONG;
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", side,
+                List.of(leg, new FilledLeg(Indicator.DXY, opposite, 2.0, flat(100))), ENTRY_TIME, POSITION.calibration());
+
+        ClosePosition<PairTradingCalibration> closed = new ClosePosition<>(position,
+                Map.of(Indicator.VIX, flat(exitPrice), Indicator.DXY, flat(100)), 200L, ExitReason.SELL_PRESSURE);
+
+        assertEquals(expected, closed.legReturn(leg), 1e-12);
+    }
+
+    private static Candle flat(double price) {
+        return Candle.ofPrice(Indicator.VIX, ENTRY_TIME, price, price, price, price, 0);
     }
 
     @Test
