@@ -3,14 +3,16 @@ package org.fin.strategies;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * Carnet d'une stratégie : candidats suivis et positions ouvertes, indexés par {@link Calibration#key()}.
- * Une relation est soit candidate, soit en position, jamais les deux. Non thread-safe.
+ * Carnet d'une stratégie : candidats suivis et positions ouvertes, indexés par {@link Calibration#key()}, et
+ * historique des positions clôturées. Une relation est soit candidate, soit en position, jamais les deux ; elle peut
+ * figurer plusieurs fois dans l'historique. Non thread-safe.
  */
 public final class StrategyBook<C extends Calibration> {
 
@@ -19,6 +21,7 @@ public final class StrategyBook<C extends Calibration> {
 
     private final Map<Object, Candidate<C>> candidates = new LinkedHashMap<>();
     private final Map<Object, OpenPosition<C>> openPositions = new LinkedHashMap<>();
+    private final List<ClosePosition<C>> closePositions = new ArrayList<>();
 
     /** Carnet vide. */
     public StrategyBook() {
@@ -78,18 +81,20 @@ public final class StrategyBook<C extends Calibration> {
     }
 
     /**
-     * Retire une position clôturée.
+     * Retire une position des positions ouvertes et ajoute sa clôture à l'historique.
      *
-     * @throws IllegalStateException si aucune position n'est ouverte sur cette relation
+     * @throws IllegalStateException si {@code closed.position()} n'est pas la position ouverte sur cette relation
      */
-    public void close(OpenPosition<C> position) {
-        Objects.requireNonNull(position, "position must not be null");
-        Object key = position.calibration().key();
-        if (openPositions.remove(key) == null) {
-            log.error("{} noOpenPosition key={}", LOG_TAG, key);
-            throw new IllegalStateException("no position open on " + key);
+    public void close(ClosePosition<C> closed) {
+        Objects.requireNonNull(closed, "closed must not be null");
+        Object key = closed.position().calibration().key();
+        if (!closed.position().equals(openPositions.get(key))) {
+            log.error("{} positionNotOpen key={} id={}", LOG_TAG, key, closed.position().id());
+            throw new IllegalStateException("this position is not open on " + key);
         }
-        log.info("{} positionClosed key={}", LOG_TAG, key);
+        openPositions.remove(key);
+        closePositions.add(closed);
+        log.info("{} positionClosed key={} reason={}", LOG_TAG, key, closed.reason());
     }
 
     /** Copie des candidats, dans l'ordre d'ajout. */
@@ -100,5 +105,10 @@ public final class StrategyBook<C extends Calibration> {
     /** Copie des positions ouvertes, dans l'ordre d'ouverture. */
     public List<OpenPosition<C>> getOpenPositions() {
         return List.copyOf(openPositions.values());
+    }
+
+    /** Copie des positions clôturées, dans l'ordre de clôture. */
+    public List<ClosePosition<C>> getClosePositions() {
+        return List.copyOf(closePositions);
     }
 }
