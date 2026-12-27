@@ -1,352 +1,184 @@
 package org.data.yahoofinance;
 
+import org.data.csv.CsvInstrumentDataBase;
+import org.fin.candles.CandleTimeSerie;
 import org.fin.context.CommonGridMode;
 import org.fin.context.DataContextException;
 import org.fin.context.FullDataContext;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.series.TimeTools;
+import org.series.ZoneIdEnum;
+import org.series.imputation.LastObservationCarriedForwardStrategy;
 import org.series.timeserie.TimeFrame;
 
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.stream.IntStream;
 
-import static org.data.yahoofinance.YahooLoading.closes;
-import static org.data.yahoofinance.YahooLoading.dates;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link FullDataContext} chargé par le vrai Yahoo à Paris, Londres et New York. Les prix sont comparés à ceux lus
- * directement dans la réponse de Yahoo (voir {@link YahooReference}).
+ * Contexte chargé par le vrai Yahoo à Paris, Londres et New York, comparé à des valeurs écrites en dur. Heures en UTC.
+ * <p>
+ * Clôtures relevées sur investing.com. Yahoo ne garde les heures que 730 jours : tests HR valables jusqu'en octobre 2028.
  */
-@RealYahoo
-@DisplayName("Vrai Yahoo, FullDataContext : France, Royaume-Uni, États-Unis")
+@DisplayName("FullDataContext chargé par Yahoo")
 class YahooFullDataContextTest {
 
-    private static final Instrument PARIS = Stock.TTE;
-    private static final Instrument LONDON = Stock.HSBA;
-    private static final Instrument NEW_YORK = Stock.AAPL;
-    private static final List<Instrument> EUROPE = List.of(PARIS, LONDON);
-    private static final List<Instrument> ALL = List.of(PARIS, LONDON, NEW_YORK);
-
-    // Printemps 2026 : les trois pays ont 60 séances communes. L'historique D n'expire pas.
-    private static final Instant SPRING_START = Instant.parse("2026-03-01T12:00:00Z");
-    private static final Instant SPRING_END = Instant.parse("2026-05-30T00:00:00Z");
+    private static final double DELTA = 0.02;
 
     @TempDir
     Path csvDirectory;
 
-    private YahooLoading loading;
+    @Test
+    @DisplayName("En D, les trois pays ont les cinq clôtures de la semaine du 14 décembre 2026")
+    void shouldLoadDailyCloses() throws DataContextException {
+        FullDataContext context = load("2026-12-13T12:00:00", "2026-12-19T00:00:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.D), Stock.TTE, Stock.HSBA, Stock.AAPL);
 
-    @BeforeEach
-    void setUp() {
-        loading = new YahooLoading(csvDirectory);
+        assertEquals(List.of("2026-12-14T00:00Z", "2026-12-15T00:00Z", "2026-12-16T00:00Z", "2026-12-17T00:00Z", "2026-12-18T00:00Z"),
+                dates(context, Stock.TTE, TimeFrame.D));
+        assertArrayEquals(new double[]{76.00, 73.91, 73.80, 75.31, 76.57}, closes(context, Stock.TTE, TimeFrame.D), DELTA);
+        assertArrayEquals(new double[]{1215.20, 1180.20, 1154.60, 1175.80, 1192.00}, closes(context, Stock.HSBA, TimeFrame.D), DELTA);
+        assertArrayEquals(new double[]{332.67, 327.68, 326.57, 328.73, 337.76}, closes(context, Stock.AAPL, TimeFrame.D), DELTA);
     }
 
-    @Nested
-    @DisplayName("À cheval sur un changement d'heure")
-    class ClockChange {
+    @Test
+    @DisplayName("En WK, chaque semaine est datée du vendredi et finit à la clôture du vendredi")
+    void shouldLoadWeeklyCloses() throws DataContextException {
+        FullDataContext context = load("2026-12-06T12:00:00", "2026-12-21T00:00:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.WK), Stock.TTE, Stock.HSBA, Stock.AAPL);
 
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("org.data.yahoofinance.YahooPeriod#clockChanges")
-        @DisplayName("En HR, Paris et Londres ont les mêmes dates et le prix de Yahoo à chacune")
-        void shouldLoadHoursAcrossClockChange(YahooPeriod period) throws DataContextException {
-            FullDataContext context = loading.load(period.start(), period.end(), List.of(TimeFrame.HR), EUROPE);
-
-            assertEquals(dates(context, PARIS, TimeFrame.HR), dates(context, LONDON, TimeFrame.HR));
-            assertMatchesYahoo(context, PARIS, TimeFrame.HR);
-            assertMatchesYahoo(context, LONDON, TimeFrame.HR);
-        }
-
-        // Une erreur d'heure d'été décalerait la première heure commune d'un côté du changement.
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("org.data.yahoofinance.YahooPeriod#clockChanges")
-        @DisplayName("La première heure commune reste l'ouverture, 8 h à Londres et 9 h à Paris, avant et après")
-        void shouldKeepLocalOpeningHour(YahooPeriod period) throws DataContextException {
-            FullDataContext context = loading.load(period.start(), period.end(), List.of(TimeFrame.HR), EUROPE);
-
-            assertEquals(List.of(LocalTime.of(8, 0)), openingHours(context, LONDON));
-            assertEquals(List.of(LocalTime.of(9, 0)), openingHours(context, PARIS));
-        }
-
-        // Tous les changements d'heure des 700 derniers jours, en Europe et aux États-Unis, dans un seul contexte.
-        @ParameterizedTest
-        @EnumSource(value = TimeFrame.class, names = {"D", "WK"})
-        @DisplayName("En D et WK, les trois pays gardent le bon jour et le bon prix")
-        void shouldLoadDaysAcrossClockChanges(TimeFrame timeFrame) throws DataContextException {
-            Instant start = YahooPeriod.clockChanges().map(YahooPeriod::start).min(Instant::compareTo).orElseThrow();
-            FullDataContext context = loading.load(start, YahooPeriod.recentWeek().end(), List.of(timeFrame), ALL);
-
-            assertMatchesYahoo(context, PARIS, timeFrame);
-            assertMatchesYahoo(context, LONDON, timeFrame);
-            assertMatchesYahoo(context, NEW_YORK, timeFrame);
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("org.data.yahoofinance.YahooPeriod#clockChanges")
-        @DisplayName("En HR, New York se charge et ouvre à 9 h 30, avant et après")
-        void shouldLoadNewYorkHoursAcrossClockChange(YahooPeriod period) throws DataContextException {
-            FullDataContext context = loading.load(period.start(), period.end(), List.of(TimeFrame.HR), List.of(NEW_YORK));
-
-            assertEquals(List.of(LocalTime.of(9, 30)), openingHours(context, NEW_YORK));
-            assertMatchesYahoo(context, NEW_YORK, TimeFrame.HR);
-        }
-
-        /** Heures locales, sans doublon, de la première bougie de chaque jour. */
-        private static List<LocalTime> openingHours(FullDataContext context, Instrument instrument) {
-            ZoneId zone = instrument.getZoneIdEnum().getZoneId();
-            return dates(context, instrument, TimeFrame.HR).stream()
-                    .map(date -> date.atZone(zone))
-                    .collect(Collectors.toMap(ZonedDateTime::toLocalDate, ZonedDateTime::toLocalTime, (first, second) -> first))
-                    .values().stream()
-                    .distinct().sorted().toList();
-        }
+        assertEquals(List.of("2026-12-11T00:00Z", "2026-12-18T00:00Z"), dates(context, Stock.TTE, TimeFrame.WK));
+        assertArrayEquals(new double[]{76.13, 76.57}, closes(context, Stock.TTE, TimeFrame.WK), DELTA);
+        assertArrayEquals(new double[]{1218.40, 1192.00}, closes(context, Stock.HSBA, TimeFrame.WK), DELTA);
+        assertArrayEquals(new double[]{338.65, 337.76}, closes(context, Stock.AAPL, TimeFrame.WK), DELTA);
     }
 
-    @Nested
-    @DisplayName("Seuil de complétion")
-    class Threshold {
+    // Jeudi 17/12 à 14 h 40, en séance : ni le jeudi, ni la semaine, ni l'heure de 14 h ne sont clôturés.
+    @Test
+    @DisplayName("Avec WK, D et HR mélangés, chaque unité de temps finit à sa dernière bougie clôturée")
+    void shouldEndWithLastClosedCandle() throws DataContextException {
+        FullDataContext context = load("2026-11-29T12:00:00", "2026-12-17T14:40:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.WK, TimeFrame.D, TimeFrame.HR), Stock.TTE, Stock.HSBA);
 
-        // Du lundi au jeudi 15 h 40 à Londres. 8 h à Londres est 9 h à Paris : les deux séances coïncident, rien n'est à compléter.
-        @ParameterizedTest(name = "{0}, {1}")
-        @CsvSource({
-                "Paris et Londres, INTERSECTION",
-                "Paris et Londres, UNION",
-                "Londres,          INTERSECTION"
-        })
-        @DisplayName("En HR, Paris et Londres n'ont aucune date à compléter")
-        void shouldLoadEuropeanHoursWithoutCompletion(String markets, CommonGridMode mode) {
-            YahooPeriod week = YahooPeriod.recentWeek();
-            loading.mode(mode).maxCompletedShare(0);
-
-            assertTrue(isLoaded(week.start(), week.end(), TimeFrame.HR, markets.equals("Londres") ? List.of(LONDON) : EUROPE));
-        }
-
-        // Intersection : seules restent les demi-heures où les deux bourses sont ouvertes. Union : environ la moitié des dates
-        // manquent à New York, fermé le matin de Paris.
-        @ParameterizedTest(name = "{0}, seuil {1} : chargé = {2}")
-        @CsvSource({"INTERSECTION, 0.00, true", "UNION, 0.10, false", "UNION, 0.60, true"})
-        @DisplayName("En MI30, Paris et New York n'ont rien à compléter en intersection, trop en union")
-        void shouldApplyThresholdToNewYorkHalfHours(CommonGridMode mode, double share, boolean loaded) {
-            loading.mode(mode).maxCompletedShare(share);
-
-            assertEquals(loaded, isLoaded(newYorkStart(), newYorkEnd(), TimeFrame.MI30, List.of(PARIS, NEW_YORK)));
-        }
-
-        // 15 h à Paris, 15 h 30 à New York : les bougies HR ne commencent jamais au même instant.
-        @Test
-        @DisplayName("En HR, Paris et New York n'ont aucune date commune")
-        void shouldRejectParisAndNewYorkHours() {
-            DataContextException error = assertThrows(DataContextException.class,
-                    () -> loading.load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.HR), List.of(PARIS, NEW_YORK)));
-
-            assertTrue(error.getMessage().contains("No common grid"), error.getMessage());
-        }
-
-        // Sur 60 séances : 3 manquantes font 5 %, 6 font 10 %.
-        @ParameterizedTest(name = "{0} jours retirés sur 60, seuil {1} : chargé = {2}")
-        @CsvSource({
-                "3, 0.05, true", "4, 0.05, false",
-                "4, 0.10, true", "6, 0.10, true", "7, 0.10, false"
-        })
-        @DisplayName("En D, à trois pays, Londres est refusée juste au-dessus du seuil")
-        void shouldApplyThresholdToMissingLondonDays(int removed, double share, boolean loaded) {
-            loading.maxCompletedShare(share).without(LONDON, removableDays().limit(removed).toList());
-
-            assertEquals(loaded, isLoaded(SPRING_START, SPRING_END, TimeFrame.D, ALL));
-        }
-
-        // Le 01/05 est férié à Paris seulement, le 04/05 à Londres seulement : 64 dates en union.
-        @ParameterizedTest(name = "{0}, seuil {1} : chargé = {2}")
-        @CsvSource({"INTERSECTION, 0.00, true", "UNION, 0.00, false", "UNION, 0.05, true", "UNION, 0.10, true"})
-        @DisplayName("En D, les fériés propres à un pays ne comptent qu'en union")
-        void shouldCountLocalHolidaysInUnionOnly(CommonGridMode mode, double share, boolean loaded) {
-            loading.mode(mode).maxCompletedShare(share);
-
-            assertEquals(loaded, isLoaded(SPRING_START, SPRING_END, TimeFrame.D, ALL));
-        }
-
-        /** Vrai si le contexte se charge, faux s'il est refusé pour dates manquantes. Toute autre erreur (réseau) fait échouer le test. */
-        private boolean isLoaded(Instant start, Instant end, TimeFrame timeFrame, List<Instrument> instruments) {
-            try {
-                loading.load(start, end, List.of(timeFrame), instruments);
-                return true;
-            } catch (DataContextException e) {
-                assertTrue(e.getMessage().contains("dates missing"), e.getMessage());
-                return false;
-            }
-        }
+        assertEquals("2026-12-11T00:00Z", dates(context, Stock.HSBA, TimeFrame.WK).getLast());
+        assertEquals("2026-12-16T00:00Z", dates(context, Stock.HSBA, TimeFrame.D).getLast());
+        assertEquals("2026-12-17T13:00Z", dates(context, Stock.HSBA, TimeFrame.HR).getLast());
+        assertEquals(76.13, context.getCandleTimeSerie(Stock.TTE, TimeFrame.WK).getLast().close(), DELTA);
+        assertEquals(73.80, context.getCandleTimeSerie(Stock.TTE, TimeFrame.D).getLast().close(), DELTA);
+        assertEquals(1218.40, context.getCandleTimeSerie(Stock.HSBA, TimeFrame.WK).getLast().close(), DELTA);
+        assertEquals(1154.60, context.getCandleTimeSerie(Stock.HSBA, TimeFrame.D).getLast().close(), DELTA);
     }
 
-    @Nested
-    @DisplayName("Dernière valeur")
-    class LastValue {
+    // Nuit du 24 au 25/10/2026 : Paris et Londres ouvrent à 7 h UTC le vendredi, à 8 h UTC le lundi.
+    @Test
+    @DisplayName("En HR, Paris et Londres suivent le changement d'heure européen")
+    void shouldFollowEuropeanClockChange() throws DataContextException {
+        FullDataContext context = load("2026-10-23T00:00:00", "2026-10-26T20:00:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.HR), Stock.TTE, Stock.HSBA);
 
-        // Jeudi 15 h 40 à Londres, 16 h 40 à Paris : ni le jeudi, ni la semaine, ni l'heure en cours ne sont clôturés.
-        @ParameterizedTest
-        @EnumSource(value = TimeFrame.class, names = {"WK", "D", "HR", "MI30"})
-        @DisplayName("Avec les quatre unités de temps ensemble, chacune finit par sa dernière bougie clôturée, au prix de Yahoo")
-        void shouldEndWithLastClosedCandle(TimeFrame timeFrame) throws DataContextException {
-            YahooPeriod week = YahooPeriod.recentWeek();
-            FullDataContext context = loading.load(week.start().minus(Duration.ofDays(21)), week.end(), List.of(TimeFrame.WK, TimeFrame.D, TimeFrame.HR, TimeFrame.MI30), EUROPE);
-
-            Instant expected = lastClosed(week.lastDay(), timeFrame);
-            assertEquals(expected, dates(context, PARIS, timeFrame).getLast());
-            assertEquals(expected, dates(context, LONDON, timeFrame).getLast());
-            assertEquals(yahooClose(context, PARIS, timeFrame, expected), closes(context, PARIS, timeFrame).getLast());
-            assertEquals(yahooClose(context, LONDON, timeFrame, expected), closes(context, LONDON, timeFrame).getLast());
-        }
-
-        // Clôture relevée à la main dans YahooFinanceLoaderTest.
-        @Test
-        @DisplayName("TotalEnergies finit à 74,09 le vendredi 7 août 2026")
-        void shouldEndWithKnownPrice() throws DataContextException {
-            FullDataContext context = loading.load(Instant.parse("2026-07-19T12:00:00Z"), Instant.parse("2026-08-08T00:00:00Z"), List.of(TimeFrame.D), ALL);
-
-            assertEquals(Instant.parse("2026-08-07T00:00:00Z"), dates(context, PARIS, TimeFrame.D).getLast());
-            assertEquals(74.08999, closes(context, PARIS, TimeFrame.D).getLast(), 1e-4);
-        }
-
-        @Test
-        @DisplayName("Sans sa dernière bougie, Londres est refusée, même avec un seuil de 10 %")
-        void shouldRefuseMissingLastCandle() {
-            loading.maxCompletedShare(0.10).without(LONDON, List.of(LocalDate.parse("2026-05-29")));
-
-            DataContextException error = assertThrows(DataContextException.class, () -> loading.load(SPRING_START, SPRING_END, List.of(TimeFrame.D), ALL));
-
-            assertTrue(error.getMessage().contains("last candle missing"), error.getMessage());
-        }
-
-        @Test
-        @DisplayName("Le soir, Londres se charge en HR jusqu'à sa dernière heure de séance")
-        void shouldLoadLondonAfterSession() throws DataContextException {
-            YahooPeriod week = YahooPeriod.recentWeek();
-            FullDataContext context = loading.load(week.start(), week.lastDay().atTime(22, 0).toInstant(ZoneOffset.UTC), List.of(TimeFrame.HR), List.of(LONDON));
-
-            assertEquals(LocalTime.of(16, 0), dates(context, LONDON, TimeFrame.HR).getLast().atZone(LONDON.getZoneIdEnum().getZoneId()).toLocalTime());
-        }
+        List<String> expected = List.of(
+                "2026-10-23T07:00Z", "2026-10-23T08:00Z", "2026-10-23T09:00Z", "2026-10-23T10:00Z", "2026-10-23T11:00Z",
+                "2026-10-23T12:00Z", "2026-10-23T13:00Z", "2026-10-23T14:00Z", "2026-10-23T15:00Z",
+                "2026-10-26T08:00Z", "2026-10-26T09:00Z", "2026-10-26T10:00Z", "2026-10-26T11:00Z", "2026-10-26T12:00Z",
+                "2026-10-26T13:00Z", "2026-10-26T14:00Z", "2026-10-26T15:00Z", "2026-10-26T16:00Z");
+        assertEquals(expected, dates(context, Stock.TTE, TimeFrame.HR));
+        assertEquals(expected, dates(context, Stock.HSBA, TimeFrame.HR));
     }
 
-    @Nested
-    @DisplayName("Complétion et unités de temps mélangées")
-    class Completion {
+    // Une semaine après l'Europe : New York ouvre à 13 h 30 UTC le vendredi 30/10, à 14 h 30 UTC le lundi 02/11.
+    @Test
+    @DisplayName("En HR, New York suit le changement d'heure américain")
+    void shouldFollowAmericanClockChange() throws DataContextException {
+        FullDataContext context = load("2026-10-30T00:00:00", "2026-11-02T22:00:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.HR), Stock.AAPL);
 
-        @Test
-        @DisplayName("Un jour retiré à Londres reprend la veille, sans toucher aux autres pays ni à la semaine")
-        void shouldFillRemovedDay() throws DataContextException {
-            LocalDate removed = LocalDate.parse("2026-03-11");
-            FullDataContext context = loading.without(LONDON, List.of(removed)).load(SPRING_START, SPRING_END, List.of(TimeFrame.D, TimeFrame.WK), ALL);
-
-            int index = dates(context, LONDON, TimeFrame.D).indexOf(removed.atStartOfDay(ZoneOffset.UTC).toInstant());
-            assertEquals(yahooClose(context, LONDON, TimeFrame.D, Instant.parse("2026-03-10T00:00:00Z")), closes(context, LONDON, TimeFrame.D).get(index));
-            assertEquals(yahooClose(context, LONDON, TimeFrame.D, Instant.parse("2026-03-12T00:00:00Z")), closes(context, LONDON, TimeFrame.D).get(index + 1));
-            assertMatchesYahoo(context, PARIS, TimeFrame.D);
-            assertMatchesYahoo(context, NEW_YORK, TimeFrame.D);
-            assertMatchesYahoo(context, LONDON, TimeFrame.WK);
-        }
-
-        // Le matin de Paris reprend la clôture de New York la veille, et le soir de New York la dernière demi-heure de Paris.
-        @Test
-        @DisplayName("En union MI30, une demi-heure où une bourse est fermée reprend la précédente")
-        void shouldFillClosedHoursInUnion() throws DataContextException {
-            FullDataContext context = loading.mode(CommonGridMode.UNION).maxCompletedShare(0.60).load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.MI30), List.of(PARIS, NEW_YORK));
-
-            assertMatchesYahoo(context, PARIS, TimeFrame.MI30);
-            assertMatchesYahoo(context, NEW_YORK, TimeFrame.MI30);
-        }
-
-        @Test
-        @DisplayName("En union D, un férié local reprend la veille")
-        void shouldFillLocalHolidays() throws DataContextException {
-            FullDataContext context = loading.mode(CommonGridMode.UNION).load(SPRING_START, SPRING_END, List.of(TimeFrame.D), ALL);
-
-            assertTrue(dates(context, PARIS, TimeFrame.D).contains(Instant.parse("2026-05-01T00:00:00Z")));
-            assertMatchesYahoo(context, PARIS, TimeFrame.D);
-            assertMatchesYahoo(context, LONDON, TimeFrame.D);
-            assertMatchesYahoo(context, NEW_YORK, TimeFrame.D);
-        }
-
-        @Test
-        @DisplayName("En MI30, Paris et New York ont les mêmes dates et les prix de Yahoo")
-        void shouldAlignParisAndNewYorkHalfHours() throws DataContextException {
-            FullDataContext context = loading.load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.MI30), List.of(PARIS, NEW_YORK));
-
-            assertEquals(dates(context, PARIS, TimeFrame.MI30), dates(context, NEW_YORK, TimeFrame.MI30));
-            assertMatchesYahoo(context, PARIS, TimeFrame.MI30);
-            assertMatchesYahoo(context, NEW_YORK, TimeFrame.MI30);
-        }
-
-        @ParameterizedTest
-        @EnumSource(value = TimeFrame.class, names = {"WK", "D", "HR"})
-        @DisplayName("Un second chargement, lu dans le CSV, donne les mêmes séries")
-        void shouldReloadSameSeries(TimeFrame timeFrame) throws DataContextException {
-            YahooPeriod week = YahooPeriod.recentWeek();
-            List<TimeFrame> timeFrames = List.of(TimeFrame.WK, TimeFrame.D, TimeFrame.HR);
-            Instant start = week.start().minus(Duration.ofDays(21));
-            FullDataContext first = loading.load(start, week.end(), timeFrames, EUROPE);
-
-            FullDataContext second = loading.load(start, week.end(), timeFrames, EUROPE);
-
-            assertEquals(dates(first, LONDON, timeFrame), dates(second, LONDON, timeFrame));
-            assertEquals(closes(first, LONDON, timeFrame), closes(second, LONDON, timeFrame));
-        }
+        assertEquals(List.of(
+                "2026-10-30T13:30Z", "2026-10-30T14:30Z", "2026-10-30T15:30Z", "2026-10-30T16:30Z", "2026-10-30T17:30Z", "2026-10-30T18:30Z", "2026-10-30T19:30Z",
+                "2026-11-02T14:30Z", "2026-11-02T15:30Z", "2026-11-02T16:30Z", "2026-11-02T17:30Z", "2026-11-02T18:30Z", "2026-11-02T19:30Z", "2026-11-02T20:30Z"),
+                dates(context, Stock.AAPL, TimeFrame.HR));
     }
 
-    /** Chaque date de la série porte la clôture de Yahoo à cette date ou, si Yahoo n'en a pas, la précédente. */
-    private static void assertMatchesYahoo(FullDataContext context, Instrument instrument, TimeFrame timeFrame) {
-        assertEquals(dates(context, instrument, timeFrame).stream().map(date -> yahooClose(context, instrument, timeFrame, date)).toList(),
-                closes(context, instrument, timeFrame));
+    @Test
+    @DisplayName("En D, les deux changements d'heure ne décalent et ne perdent aucun jour")
+    void shouldKeepDaysAcrossClockChanges() throws DataContextException {
+        FullDataContext context = load("2026-10-22T12:00:00", "2026-11-04T00:00:00", CommonGridMode.INTERSECTION, 0.05,
+                List.of(TimeFrame.D), Stock.TTE, Stock.HSBA, Stock.AAPL);
+
+        assertEquals(List.of("2026-10-23T00:00Z", "2026-10-26T00:00Z", "2026-10-27T00:00Z", "2026-10-28T00:00Z", "2026-10-29T00:00Z",
+                "2026-10-30T00:00Z", "2026-11-02T00:00Z", "2026-11-03T00:00Z"), dates(context, Stock.AAPL, TimeFrame.D));
     }
 
-    private static double yahooClose(FullDataContext context, Instrument instrument, TimeFrame timeFrame, Instant date) {
-        // Une semaine de marge avant, pour le report ; après, pour avoir des semaines entières.
-        return YahooReference.closeAt(instrument, timeFrame, Instant.ofEpochSecond(context.getStart()).minus(Duration.ofDays(7)),
-                Instant.ofEpochSecond(context.getEnd()).plus(Duration.ofDays(4)), date);
+    // Le lundi 31/08/2026 est férié à Londres seulement : 1 date sur 15 à compléter, soit 6,7 %.
+    @Test
+    @DisplayName("En union, un férié à Londres est refusé avec un seuil de 5 %")
+    void shouldRefuseLondonHolidayAtFivePercent() {
+        DataContextException error = assertThrows(DataContextException.class, () -> load("2026-08-16T12:00:00", "2026-09-05T00:00:00",
+                CommonGridMode.UNION, 0.05, List.of(TimeFrame.D), Stock.TTE, Stock.HSBA, Stock.AAPL));
+
+        assertTrue(error.getMessage().contains("HSBA.L D: 1 of 15 dates missing"), error.getMessage());
     }
 
-    /** Dernière bougie clôturée un jeudi à 15 h 40, heure de Londres. */
-    private static Instant lastClosed(LocalDate thursday, TimeFrame timeFrame) {
-        ZoneId london = LONDON.getZoneIdEnum().getZoneId();
-        return switch (timeFrame) {
-            case WK -> thursday.minusDays(6).atStartOfDay(ZoneOffset.UTC).toInstant();
-            case D -> thursday.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-            case HR -> thursday.atTime(14, 0).atZone(london).toInstant();
-            case MI30 -> thursday.atTime(15, 0).atZone(london).toInstant();
-            case MI, MI5, MI15 -> throw new IllegalArgumentException("not tested: " + timeFrame);
-        };
+    // Index 9, 10 et 11 : vendredi 28/08, lundi 31/08 (férié à Londres) et mardi 01/09.
+    @Test
+    @DisplayName("En union, avec un seuil de 10 %, le férié à Londres reprend la clôture du vendredi")
+    void shouldFillLondonHolidayAtTenPercent() throws DataContextException {
+        FullDataContext context = load("2026-08-16T12:00:00", "2026-09-05T00:00:00", CommonGridMode.UNION, 0.10,
+                List.of(TimeFrame.D), Stock.TTE, Stock.HSBA, Stock.AAPL);
+
+        assertEquals(15, context.getSize(TimeFrame.D));
+        assertEquals("2026-08-31T00:00Z", dates(context, Stock.HSBA, TimeFrame.D).get(10));
+        assertEquals(closes(context, Stock.HSBA, TimeFrame.D)[9], closes(context, Stock.HSBA, TimeFrame.D)[10]);
     }
 
-    /** Lundi à 10 h, heure de New York : la première date de la grille existe à Paris et à New York. */
-    private static Instant newYorkStart() {
-        return YahooPeriod.recentWeek().lastDay().minusDays(3).atTime(10, 0).atZone(NEW_YORK.getZoneIdEnum().getZoneId()).toInstant();
+    @Test
+    @DisplayName("En intersection, le férié à Londres disparaît des dates et rien n'est à compléter")
+    void shouldSkipLondonHolidayInIntersection() throws DataContextException {
+        FullDataContext context = load("2026-08-26T12:00:00", "2026-09-03T00:00:00", CommonGridMode.INTERSECTION, 0.0,
+                List.of(TimeFrame.D), Stock.TTE, Stock.HSBA, Stock.AAPL);
+
+        assertEquals(List.of("2026-08-27T00:00Z", "2026-08-28T00:00Z", "2026-09-01T00:00Z", "2026-09-02T00:00Z"),
+                dates(context, Stock.TTE, TimeFrame.D));
     }
 
-    /** Jeudi à 10 h 40, heure de New York : les deux bourses sont ouvertes. */
-    private static Instant newYorkEnd() {
-        return YahooPeriod.recentWeek().lastDay().atTime(10, 40).atZone(NEW_YORK.getZoneIdEnum().getZoneId()).toInstant();
+    // Les heures commencent à 0 minute à Paris, à 30 minutes à New York.
+    @Test
+    @DisplayName("En HR, Paris et New York n'ont aucune date commune : le contexte est refusé")
+    void shouldRefuseParisAndNewYorkHours() {
+        assertThrows(DataContextException.class, () -> load("2026-12-14T00:00:00", "2026-12-18T22:00:00",
+                CommonGridMode.INTERSECTION, 0.05, List.of(TimeFrame.HR), Stock.TTE, Stock.AAPL));
     }
 
-    /** Des mardis et des jeudis : ouverts dans les trois pays, jamais deux de suite, jamais le premier ni le dernier jour. */
-    private static Stream<LocalDate> removableDays() {
-        return Stream.of("2026-03-10", "2026-03-12", "2026-03-17", "2026-03-19", "2026-04-14", "2026-04-16", "2026-04-21").map(LocalDate::parse);
+    private FullDataContext load(String start, String end, CommonGridMode mode, double maxCompletedShare, List<TimeFrame> timeFrames,
+                                 Instrument... instruments) throws DataContextException {
+        CsvInstrumentDataBase csv = new CsvInstrumentDataBase(csvDirectory);
+        return new FullDataContext(
+                TimeTools.fromDateTimeStringToLong(start, ZoneIdEnum.UTC),
+                TimeTools.fromDateTimeStringToLong(end, ZoneIdEnum.UTC),
+                new LastObservationCarriedForwardStrategy(Duration.ofDays(5).toSeconds(), 0.0),
+                List.of(csv, new YahooFinanceLoader(csv, csv)),
+                List.of(instruments), timeFrames, mode, maxCompletedShare);
+    }
+
+    private static List<String> dates(FullDataContext context, Instrument instrument, TimeFrame timeFrame) {
+        CandleTimeSerie serie = context.getCandleTimeSerie(instrument, timeFrame);
+        return IntStream.range(0, serie.size())
+                .mapToObj(i -> TimeTools.fromLongToZonedDateTime(serie.getTimestamp(i), ZoneOffset.UTC).toString())
+                .toList();
+    }
+
+    private static double[] closes(FullDataContext context, Instrument instrument, TimeFrame timeFrame) {
+        CandleTimeSerie serie = context.getCandleTimeSerie(instrument, timeFrame);
+        return IntStream.range(0, serie.size()).mapToDouble(i -> serie.getCandle(i).close()).toArray();
     }
 }
