@@ -2,13 +2,15 @@ package org.fin.context;
 
 import org.fin.loading.DataLoader;
 import org.fin.loading.DummyDataLoader;
-import org.fin.context.FullDataContext;
+import org.fin.loading.VectorDataLoader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
+import org.fin.candles.Candle;
 import org.fin.candles.CandleTimeSerie;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
@@ -89,8 +91,16 @@ class FullDataContextTest {
         assertEquals("No closed D candle between start and end", error.getMessage());
     }
 
+    /** Une bougie à chaque date attendue : DummyDataLoader ne date pas ses bougies WK du vendredi. */
+    private static final class ExpectedDatesLoader extends DummyDataLoader {
+        @Override
+        public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame) {
+            return VectorDataLoader.validDates(instrument, timeFrame, start, end).stream().map(Candle::randomCandle).toList();
+        }
+    }
+
     private static FullDataContext context(long start, long end, TimeFrame timeFrame, CommonGridMode gridMode) throws DataContextException {
-        return new FullDataContext(start, end, new StubImputationStrategy(), List.of(new DummyDataLoader()),
+        return new FullDataContext(start, end, new StubImputationStrategy(), List.of(new ExpectedDatesLoader()),
                 List.of(Stock.AI, Stock.TTE), List.of(timeFrame), gridMode, 1.0);
     }
 

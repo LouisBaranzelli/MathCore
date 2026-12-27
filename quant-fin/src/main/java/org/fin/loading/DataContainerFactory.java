@@ -62,6 +62,7 @@ public class DataContainerFactory {
      * @param timeGrids grille de chaque unité de temps, en dates communes (voir {@link CandleTimestamps})
      * @throws IncompleteDataException si plus de {@code maxCompletedShare} des dates d'une grille manquent, ou si
      *                                 l'imputation ne peut pas compléter une date
+     * @throws NotLastDataException    si la dernière bougie attendue de l'instrument manque, quel que soit {@code maxCompletedShare}
      * @throws LoadingException        si aucun loader ne répond
      */
     public  DataContainer create(long start, long end, Instrument instrument, Map<TimeFrame, TimeGrid> timeGrids) throws LoadingException {
@@ -93,6 +94,7 @@ public class DataContainerFactory {
                 volumes[i] = new RawObservation(dateTime, candles.get(i).volume(), gridZone);
             }
             checkCompletedShare(instrument, timeFrame, closes, grid);
+            checkLastDate(instrument, timeFrame, closes, grid, AlignerService.getExpectedGrid(instrument, timeFrame, start, end));
             TimeSeriesAligner seriesAligner = new TimeSeriesAligner(imputationStrategy);
 
             try {
@@ -113,7 +115,7 @@ public class DataContainerFactory {
     }
 
     /** Seule une bougie datée exactement comme la grille compte comme présente. */
-    private void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException, NotLastDataException {
+    private void checkCompletedShare(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid) throws IncompleteDataException {
         Set<Long> available = Arrays.stream(observations).map(Observation::getDateTime).collect(Collectors.toSet());
         long completed = IntStream.range(0, grid.size()).filter(i -> !available.contains(grid.getTimeStamp(i))).count();
         double share = (double) completed / grid.size();
@@ -122,15 +124,35 @@ public class DataContainerFactory {
             throw new IncompleteDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
                     instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * maxCompletedShare));
         }
-        if (!Arrays.stream(observations).anyMatch(observation ->
-                    grid.getTimeStamp(grid.size() -1) == observation.getDateTime())){
-            throw new NotLastDataException(String.format(Locale.ROOT, "%s %s: %d of %d dates missing (%.1f %%), maximum is %.1f %%",
-                    instrument.getTicker(), timeFrame, completed, grid.size(), 100 * share, 100 * maxCompletedShare));
-        }
-
         if (completed > 0) {
             log.warn("{} datesCompleted ticker={} timeFrame={} missing={} size={}", LOG_TAG, instrument.getTicker(), timeFrame, completed, grid.size());
         }
+    }
+
+    /**
+     * La dernière bougie de l'instrument n'est jamais complétée : ce serait présenter un ancien prix comme le prix actuel.
+     * En union, la grille peut finir quand la bourse de l'instrument est fermée : on attend alors sa propre dernière date.
+     *
+     * @param instrumentGrid dates théoriques du seul instrument
+     */
+    private static void checkLastDate(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid, TimeGrid instrumentGrid) throws NotLastDataException {
+        int lastIndex = instrumentGrid.floorIndex(grid.getTimeStamp(grid.size() - 1));
+        if (lastIndex < 0) {
+            return; // l'instrument n'a encore aucune bougie attendue
+        }
+        long expected = instrumentGrid.getTimeStamp(lastIndex);
+        if (Arrays.stream(observations).anyMatch(observation -> observation.getDateTime() == expected)) {
+            return;
+        }
+        ZoneId zone = CandleTimestamps.readingZone(timeFrame, instrument.getZoneIdEnum().getZoneId());
+        // Le loader peut fournir une bougie encore ouverte, au-delà de la grille : elle ne compte pas.
+        String lastReceived = Arrays.stream(observations).map(Observation::getDateTime).filter(date -> date < expected).max(Long::compare)
+                .map(date -> TimeTools.fromLongToZonedDateTime(date, zone).toString())
+                .orElse("none");
+        String expectedDate = TimeTools.fromLongToZonedDateTime(expected, zone).toString();
+        log.error("{} lastCandleMissing ticker={} timeFrame={} expected={} lastReceived={}", LOG_TAG, instrument.getTicker(), timeFrame, expectedDate, lastReceived);
+        throw new NotLastDataException(String.format("%s %s: last candle missing, expected %s, last received %s",
+                instrument.getTicker(), timeFrame, expectedDate, lastReceived));
     }
 
     private List<Candle> useLoaders(Instrument instrument, TimeFrame timeFrame, long start, long end) throws LoadingException {
