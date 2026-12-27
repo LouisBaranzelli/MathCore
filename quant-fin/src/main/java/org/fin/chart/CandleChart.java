@@ -1,0 +1,285 @@
+package org.fin.chart;
+
+import org.fin.calendar.CandleTimestamps;
+import org.fin.candles.CandleTimeSerie;
+import org.fin.context.CandleTimeGrid;
+import org.jfree.chart.ChartUtils;
+import org.jfree.chart.JFreeChart;
+import org.jfree.chart.annotations.XYPointerAnnotation;
+import org.jfree.chart.axis.NumberAxis;
+import org.jfree.chart.plot.CombinedDomainXYPlot;
+import org.jfree.chart.plot.XYPlot;
+import org.jfree.chart.renderer.xy.CandlestickRenderer;
+import org.jfree.chart.ui.RectangleInsets;
+import org.jfree.chart.ui.TextAnchor;
+import org.series.TimeTools;
+import org.series.timegrid.IrregularTimeGrid;
+import org.series.timegrid.TimeGrid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Font;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.FieldPosition;
+import java.text.NumberFormat;
+import java.text.ParsePosition;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.IntStream;
+
+/**
+ * Graphique de bougies annotées, dessiné par JFreeChart. Chaque série a son panneau et son échelle de prix ; tous les
+ * panneaux partagent le même axe des dates (union des dates des séries).
+ * <pre>{@code
+ * new CandleChart("Paire TTE / BNP")
+ *         .add(tte, List.of(CandleLabel.buy(entry), CandleLabel.sell(exit)))
+ *         .add(bnp, List.of())
+ *         .save(Path.of("charts/paire.png"));
+ * }</pre>
+ */
+public final class CandleChart {
+
+    static final Color UP_COLOR = new Color(0x0A8F6A);
+    static final Color DOWN_COLOR = new Color(0xE34948);
+
+    private static final Logger log = LoggerFactory.getLogger(CandleChart.class);
+    private static final String LOG_TAG = "[CANDLE CHART]";
+
+    private static final Color INK = new Color(0x191919);
+    private static final Color SECONDARY_INK = new Color(0x666666);
+    private static final Color GRID_COLOR = new Color(0xE7E7E7);
+    private static final Font LABEL_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 12);
+
+    private static final int DEFAULT_WIDTH = 1400;
+    private static final int DEFAULT_PANEL_HEIGHT = 380;
+    // Marge de prix laissée aux flèches et à leurs textes, en part de l'étendue des prix.
+    private static final double PRICE_MARGIN = 0.18;
+    private static final int ARROW_LENGTH = 26;
+    private static final int LABEL_SPACING = 46;
+
+    private final String title;
+    private final List<Panel> panels = new ArrayList<>();
+
+    /** Série, ses dates communes et ses annotations. */
+    private record Panel(CandleTimeSerie serie, CandleTimeGrid dates, List<CandleLabel> labels) {
+    }
+
+    public CandleChart(String title) {
+        this.title = Objects.requireNonNull(title, "title must not be null");
+    }
+
+    /**
+     * Ajoute un panneau. Une annotation dont le timestamp est la date d'une bougie se pose sur elle ; sinon, le
+     * timestamp est un instant, et elle se pose sur la bougie en cours ou, marché fermé, sur la précédente
+     * (voir {@link CandleTimeGrid#floorIndex}).
+     *
+     * @throws IllegalArgumentException si la série est vide, n'a pas l'unité de temps des précédentes, ou si une
+     *                                  annotation tombe avant sa première bougie ou après la clôture de la dernière
+     */
+    public CandleChart add(CandleTimeSerie serie, List<CandleLabel> labels) {
+        Objects.requireNonNull(serie, "serie must not be null");
+        Objects.requireNonNull(labels, "labels must not be null");
+        log.trace("{} addStart serie={} labels={}", LOG_TAG, name(serie), labels.size());
+        if (!panels.isEmpty() && panels.getFirst().serie().getTimeFrame() != serie.getTimeFrame()) {
+            log.error("{} invalidArgument reason=mixedTimeFrames expected={} actual={}",
+                    LOG_TAG, panels.getFirst().serie().getTimeFrame(), serie.getTimeFrame());
+            throw new IllegalArgumentException("All series of a chart must share the same time frame");
+        }
+        Panel panel = new Panel(serie, commonDates(serie), List.copyOf(labels));
+        panel.labels().forEach(label -> candleIndex(panel, label));
+        panels.add(panel);
+        return this;
+    }
+
+    /** Enregistre le graphique en PNG, à une taille adaptée au nombre de panneaux. */
+    public void save(Path file) throws IOException {
+        save(file, DEFAULT_WIDTH, DEFAULT_PANEL_HEIGHT * Math.max(1, panels.size()));
+    }
+
+    /** Enregistre le graphique en PNG et crée au besoin le dossier de destination. Dimensions en pixels. */
+    public void save(Path file, int width, int height) throws IOException {
+        Objects.requireNonNull(file, "file must not be null");
+        log.trace("{} saveStart file={} width={} height={}", LOG_TAG, file, width, height);
+        if (width <= 0 || height <= 0) {
+            log.error("{} invalidArgument reason=nonPositiveSize width={} height={}", LOG_TAG, width, height);
+            throw new IllegalArgumentException("width and height must be strictly positive");
+        }
+        JFreeChart chart = toJFreeChart();
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        ChartUtils.saveChartAsPNG(file.toFile(), chart, width, height);
+        log.info("{} saveCompleted file={} panels={} width={} height={}", LOG_TAG, file, panels.size(), width, height);
+    }
+
+    /**
+     * Graphique JFreeChart correspondant, pour l'afficher ou y ajouter ce que cette classe ne couvre pas.
+     * L'abscisse est le rang de la date sur l'axe commun, à partir de 0.
+     *
+     * @throws IllegalStateException si aucune série n'a été ajoutée
+     */
+    public JFreeChart toJFreeChart() {
+        if (panels.isEmpty()) {
+            log.error("{} invalidState reason=noSerie title={}", LOG_TAG, title);
+            throw new IllegalStateException("A chart needs at least one serie");
+        }
+        CandleTimeGrid axis = CandleTimeGrid.union(panels.stream().map(Panel::dates).toList());
+        CombinedDomainXYPlot plot = new CombinedDomainXYPlot(dateAxis(axis));
+        plot.setGap(16);
+        panels.forEach(panel -> plot.add(plot(panel, axis.grid())));
+
+        JFreeChart chart = new JFreeChart(title, new Font(Font.SANS_SERIF, Font.BOLD, 18), plot, false);
+        chart.setBackgroundPaint(Color.WHITE);
+        // Place à droite pour la moitié de la dernière date.
+        chart.setPadding(new RectangleInsets(8, 8, 8, 40));
+        chart.getTitle().setPaint(INK);
+        return chart;
+    }
+
+    private static XYPlot plot(Panel panel, TimeGrid axis) {
+        int[] ranks = IntStream.range(0, panel.serie().size())
+                .map(i -> axis.floorIndex(panel.dates().grid().getTimeStamp(i)))
+                .toArray();
+        NumberAxis prices = new NumberAxis(name(panel.serie()));
+        prices.setAutoRangeIncludesZero(false);
+        prices.setLowerMargin(PRICE_MARGIN);
+        prices.setUpperMargin(PRICE_MARGIN);
+        prices.setLabelPaint(INK);
+        prices.setTickLabelPaint(SECONDARY_INK);
+
+        CandlestickRenderer renderer = new CandlestickRenderer();
+        renderer.setUpPaint(UP_COLOR);
+        renderer.setDownPaint(DOWN_COLOR);
+        // Contour et mèches neutres : seul le corps porte le sens de la bougie.
+        renderer.setSeriesPaint(0, SECONDARY_INK);
+        renderer.setUseOutlinePaint(false);
+        renderer.setDrawVolume(false);
+
+        XYPlot plot = new XYPlot(new CandleDataset(name(panel.serie()), panel.serie(), ranks), null, prices, renderer);
+        plot.setBackgroundPaint(Color.WHITE);
+        plot.setOutlinePaint(GRID_COLOR);
+        plot.setDomainGridlinePaint(GRID_COLOR);
+        plot.setRangeGridlinePaint(GRID_COLOR);
+        addLabels(plot, panel, ranks);
+        return plot;
+    }
+
+    /** Pose les annotations ; celles d'un même côté d'une même bougie s'empilent en s'éloignant du prix. */
+    private static void addLabels(XYPlot plot, Panel panel, int[] ranks) {
+        Map<List<Object>, Integer> stackSizes = new HashMap<>();
+        for (CandleLabel label : panel.labels()) {
+            int index = candleIndex(panel, label);
+            int offset = LABEL_SPACING * (stackSizes.merge(List.of(index, label.position()), 1, Integer::sum) - 1);
+            boolean below = label.position() == CandleLabel.Position.BELOW;
+            double price = (below ? panel.serie().getLowTimeSerie() : panel.serie().getHighTimeSerie()).getValue(index);
+
+            // Angle mesuré en coordonnées écran (y vers le bas) : +90° place le pied de la flèche sous la bougie.
+            XYPointerAnnotation arrow = new XYPointerAnnotation(label.text(), ranks[index], price, below ? Math.PI / 2 : -Math.PI / 2);
+            arrow.setTipRadius(4 + offset);
+            arrow.setBaseRadius(4 + offset + ARROW_LENGTH);
+            arrow.setLabelOffset(3);
+            arrow.setTextAnchor(below ? TextAnchor.TOP_CENTER : TextAnchor.BOTTOM_CENTER);
+            arrow.setArrowPaint(label.color());
+            arrow.setArrowStroke(new BasicStroke(2f));
+            arrow.setArrowLength(9);
+            arrow.setArrowWidth(5);
+            arrow.setFont(LABEL_FONT);
+            arrow.setPaint(INK);
+            plot.addAnnotation(arrow);
+        }
+    }
+
+    private NumberAxis dateAxis(CandleTimeGrid axis) {
+        ZoneId zone = CandleTimestamps.readingZone(axis.timeFrame(), zone(panels.getFirst().serie()));
+        NumberAxis dates = new NumberAxis(axis.timeFrame().getLabel() + (zone.equals(ZoneOffset.UTC) ? "" : " (" + zone + ")"));
+        dates.setStandardTickUnits(NumberAxis.createIntegerTickUnits());
+        dates.setNumberFormatOverride(new DateOfRank(axis.grid(), DateTimeFormatter.ofPattern(axis.timeFrame().getStringFormat()).withZone(zone)));
+        dates.setRange(-0.5, axis.grid().size() - 0.5);
+        dates.setLabelPaint(SECONDARY_INK);
+        dates.setTickLabelPaint(SECONDARY_INK);
+        return dates;
+    }
+
+    /** Index de la bougie annotée ; la date exacte d'une bougie l'emporte sur la lecture comme instant. */
+    private static int candleIndex(Panel panel, CandleLabel label) {
+        CandleTimeGrid dates = panel.dates();
+        ZoneId zone = zone(panel.serie());
+        int exact = dates.grid().floorIndex(label.timestamp());
+        if (exact >= 0 && dates.grid().getTimeStamp(exact) == label.timestamp()) {
+            return exact;
+        }
+        int index = dates.floorIndex(label.timestamp(), zone);
+        boolean afterLast = dates.lastClosedIndex(CandleTimestamps.toCommonTimestamp(label.timestamp(), dates.timeFrame(), zone))
+                == dates.grid().size() - 1;
+        if (index < 0 || afterLast) {
+            log.error("{} invalidArgument reason=labelOutsideSerie serie={} text={} timestamp={}",
+                    LOG_TAG, name(panel.serie()), label.text(), label.timestamp());
+            throw new IllegalArgumentException("Label '" + label.text() + "' at " + TimeTools.fromLongToInstant(label.timestamp())
+                    + " is outside serie " + name(panel.serie()));
+        }
+        return index;
+    }
+
+    /**
+     * Dates communes de la série. En D et WK, celles d'un contexte sont déjà à minuit UTC et restent inchangées ; celles
+     * d'un loader, à minuit local, sont converties.
+     */
+    private static CandleTimeGrid commonDates(CandleTimeSerie serie) {
+        ZoneId zone = zone(serie);
+        long[] dates = IntStream.range(0, serie.size())
+                .mapToLong(serie::getTimestamp)
+                .map(date -> isUtcMidnight(date) ? date : CandleTimestamps.toCommonTimestamp(date, serie.getTimeFrame(), zone))
+                .toArray();
+        return new CandleTimeGrid(new IrregularTimeGrid(dates), serie.getTimeFrame());
+    }
+
+    private static boolean isUtcMidnight(long timestamp) {
+        return TimeTools.fromLongToZonedDateTime(timestamp, ZoneOffset.UTC).toLocalTime().toSecondOfDay() == 0;
+    }
+
+    // Une série anonyme (spread, série dérivée) n'a pas d'instrument.
+    private static ZoneId zone(CandleTimeSerie serie) {
+        return serie.getInstrument() == null ? ZoneOffset.UTC : serie.getInstrument().getZoneIdEnum().getZoneId();
+    }
+
+    private static String name(CandleTimeSerie serie) {
+        return serie.getInstrument() == null ? "Série" : serie.getInstrument().getLabel();
+    }
+
+    /** Affiche la date qui correspond à un rang de l'axe. */
+    private static final class DateOfRank extends NumberFormat {
+
+        private final transient TimeGrid grid;
+        private final transient DateTimeFormatter formatter;
+
+        private DateOfRank(TimeGrid grid, DateTimeFormatter formatter) {
+            this.grid = grid;
+            this.formatter = formatter;
+        }
+
+        // Les bornes de l'axe dépassent d'un demi-rang la première et la dernière date : on les y ramène.
+        @Override
+        public StringBuffer format(double rank, StringBuffer buffer, FieldPosition position) {
+            int index = (int) Math.clamp(Math.round(rank), 0, grid.size() - 1);
+            return buffer.append(formatter.format(TimeTools.fromLongToInstant(grid.getTimeStamp(index))));
+        }
+
+        @Override
+        public StringBuffer format(long rank, StringBuffer buffer, FieldPosition position) {
+            return format((double) rank, buffer, position);
+        }
+
+        @Override
+        public Number parse(String source, ParsePosition position) {
+            throw new UnsupportedOperationException("Axis dates are display only");
+        }
+    }
+}
