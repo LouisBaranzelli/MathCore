@@ -15,11 +15,11 @@ public interface TimeFrameAligner {
         ZonedDateTime truncated = dateTime.truncatedTo(ChronoUnit.SECONDS);
 
         return switch (timeFrame) {
-            case MI  -> this.alignMinute(truncated, 60);
-            case MI5 -> this.alignMinute(truncated, 5*60);
-            case MI15-> this.alignMinute(truncated, 15*60);
-            case MI30-> this.alignMinute(truncated, 30*60);
-            case HR  -> this.alignHour(truncated);
+            case MI  -> this.alignIntraday(truncated, 60);
+            case MI5 -> this.alignIntraday(truncated, 5*60);
+            case MI15-> this.alignIntraday(truncated, 15*60);
+            case MI30-> this.alignIntraday(truncated, 30*60);
+            case HR  -> this.alignIntraday(truncated, 60*60);
             case D   -> this.alignDay(truncated);
             case WK  -> this.alignWeek(truncated);
         };
@@ -57,21 +57,19 @@ public interface TimeFrameAligner {
     }
 
 
-    private ZonedDateTime alignMinute(ZonedDateTime dt, int interval) {
-        if (!isValidDay(dt)) {
-            return ensureValidHourGoingBack(ensureValidDayGoingBack(dt).plusDays(1).minusSeconds(interval), interval);
-        }
-        int minute = dt.getMinute();
-        int intervalMinute = interval /60;
-        int targetMinute = (minute / intervalMinute) * intervalMinute;
-        return ensureValidHourGoingBack(dt.withMinute(targetMinute).withSecond(0).withNano(0), interval);
+    /** @param seconds durée de l'intervalle */
+    private ZonedDateTime alignIntraday(ZonedDateTime dt, int seconds) {
+        ZonedDateTime candidate = isValidDay(dt) ? dt : lastIntervalOfPreviousValidDay(dt, seconds);
+        return ensureValidHourGoingBack(floorToInterval(candidate, seconds), seconds);
     }
 
-    private  ZonedDateTime alignHour(ZonedDateTime dt) {
-        if (!isValidDay(dt)) {
-            return ensureValidHourGoingBack(ensureValidDayGoingBack(dt).plusDays(1).minusHours(1), 3600);
-        }
-        return ensureValidHourGoingBack(dt.withMinute(0).withSecond(0).withNano(0), 3600);
+    private ZonedDateTime floorToInterval(ZonedDateTime dt, int seconds) {
+        long sinceOrigin = ChronoUnit.SECONDS.between(getIntradayOrigin(), dt.toLocalTime());
+        return dt.minusSeconds(Math.floorMod(sinceOrigin, seconds));
+    }
+
+    private ZonedDateTime lastIntervalOfPreviousValidDay(ZonedDateTime dt, int seconds) {
+        return floorToInterval(ensureValidDayGoingBack(dt).plusDays(1).minusSeconds(seconds), seconds);
     }
 
     private ZonedDateTime alignDay(ZonedDateTime dt) {
@@ -125,7 +123,7 @@ public interface TimeFrameAligner {
         while (!isValidHour(current)) {
             current = current.minusSeconds(seconds);
             if (!isValidDay(current)){
-                current = ensureValidDayGoingBack(current).plusDays(1).minusSeconds(seconds);
+                current = lastIntervalOfPreviousValidDay(current, seconds);
             }
         }
         return current;
@@ -143,5 +141,13 @@ public interface TimeFrameAligner {
     }
 
     boolean isValidHour(ZonedDateTime dt);
+
+    /**
+     * Heure locale depuis laquelle se comptent les intervalles intraday. Avec 9 h 30, les intervalles {@code HR} commencent à
+     * 9 h 30, 10 h 30...
+     */
+    default LocalTime getIntradayOrigin() {
+        return LocalTime.MIDNIGHT;
+    }
 
 }

@@ -7,7 +7,6 @@ import org.fin.context.SliceDataContext;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -149,12 +148,11 @@ class YahooSliceDataContextTest {
     }
 
     @Test
-    @Disabled("À vérifier : la Javadoc annonce la semaine en cours au début de la tranche, mais la première est la précédente, finie avant le début")
-    @DisplayName("En WK, une tranche commence par la semaine en cours")
-    void shouldStartWithCurrentWeek() {
+    @DisplayName("En WK, une tranche qui commence un mercredi commence par la semaine précédente")
+    void shouldStartWithPreviousWeek() {
         DataContext slice = slice(at(-4, LocalTime.NOON), at(3, LocalTime.NOON), europe);
 
-        assertEquals(at(-2, LocalTime.MIDNIGHT), dates(slice, PARIS, TimeFrame.WK).getFirst());
+        assertEquals(at(-9, LocalTime.MIDNIGHT), dates(slice, PARIS, TimeFrame.WK).getFirst());
     }
 
     private static void assertLast(DataContext slice, Instrument instrument, TimeFrame timeFrame, Instant expected) {

@@ -19,9 +19,9 @@ import java.util.stream.IntStream;
 
 public class AlignerService {
 
-    /** Aligneur qui suit les jours de fermeture de la bourse de {@code instrument}. */
+    /** Aligneur qui suit les jours de fermeture et les horaires de la bourse de {@code instrument}. */
     public static TimeFrameAligner get(Instrument instrument){
-        return new StandardFinancialBusinessDayAligner(DayOfWeek.FRIDAY, holidaysOf(instrument));
+        return new StandardFinancialBusinessDayAligner(DayOfWeek.FRIDAY, holidaysOf(instrument), hoursOf(instrument));
     }
 
     /** Un instrument sans pays garde les fériés fixes communs. */
@@ -39,6 +39,23 @@ public class AlignerService {
             case GB -> UkMarketHolidays::isHoliday;
             case NL -> NetherlandsMarketHolidays::isHoliday;
             case FR, DE, IT, ES, BE, CH -> EuropeanMarketHolidays::isHoliday;
+        };
+    }
+
+    /** Un instrument sans pays garde les horaires d'Europe continentale. */
+    private static MarketHours hoursOf(Instrument instrument){
+        return instrument instanceof GeographicInstrument geographic
+                ? hoursOf(geographic.getCountry())
+                : MarketHours.CONTINENTAL_EUROPE;
+    }
+
+    /** Sans cas par défaut : ajouter un pays oblige à choisir ses horaires. */
+    static MarketHours hoursOf(Country country){
+        return switch (country) {
+            case US, CA -> MarketHours.NORTH_AMERICA;
+            case GB -> MarketHours.LONDON;
+            case CH -> MarketHours.SWITZERLAND;
+            case FR, DE, IT, ES, BE, NL -> MarketHours.CONTINENTAL_EUROPE;
         };
     }
 

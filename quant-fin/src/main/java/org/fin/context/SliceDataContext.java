@@ -58,8 +58,12 @@ public class SliceDataContext implements DataContext {
     }
 
     /**
-     * Vue sur la grille de la source, calculée une fois par unité de temps : de la bougie en cours au début de la tranche
-     * (ou la précédente) à la dernière clôturée à la fin.
+     * Vue sur la grille de la source, calculée une fois par unité de temps : de la dernière bougie datée au plus tard du
+     * début de la tranche à la dernière clôturée à la fin.
+     * <p>
+     * En {@code D} et en intraday, la première bougie est donc celle en cours au début ou, à défaut (nuit, week-end), la
+     * précédente. En {@code WK}, datée du vendredi, c'est la semaine précédente si la tranche commence entre lundi et jeudi,
+     * la semaine en cours sinon.
      *
      * @throws IllegalStateException si aucune bougie de la tranche n'est clôturée
      */

@@ -57,13 +57,13 @@ class StandardFinancialBusinessDayAlignerTest {
         @ParameterizedTest(name = "en hors horraire sup MI15 sur minute {0} -> minute attendue {1}")
         @CsvSource({
                 "07, 07, 9, 9, 00, 00",
-                "07, 06, 8, 17, 00, 00",
+                "07, 06, 8, 17, 00, 15",
                 "07, 07, 17, 17, 00, 00",
                 "07, 07, 17, 17, 01, 00",
-                "07, 07, 17, 17, 46, 00",
-                "07, 07, 23, 17, 46, 00",
-                "8, 07, 00, 17, 00, 00",
-                "9, 07, 00, 17, 00, 00",
+                "07, 07, 17, 17, 46, 15",
+                "07, 07, 23, 17, 46, 15",
+                "8, 07, 00, 17, 00, 15",
+                "9, 07, 00, 17, 00, 15",
                 "10, 10, 17, 17, 00, 00"
         })
         void testMI15OutBoundaries(int dayInput, int expectedDay, int hourInput, int expectedHour, int minuteInput, int expectedMinute) {
@@ -83,7 +83,7 @@ class StandardFinancialBusinessDayAlignerTest {
 
             assertEquals(7, result.getDayOfMonth());
             assertEquals(17, result.getHour());
-            assertEquals(0, result.getMinute());
+            assertEquals(25, result.getMinute());
             assertEquals(0, result.getSecond());
         }
 
@@ -132,7 +132,7 @@ class StandardFinancialBusinessDayAlignerTest {
             assertEquals(6, result.getMonthValue());
             assertEquals(14, result.getDayOfMonth()); // Samedi 15 à 00:00 = Fin du Vendredi 14
             assertEquals(17, result.getHour());
-            assertEquals(0, result.getMinute());
+            assertEquals(25, result.getMinute());
         }
     }
 

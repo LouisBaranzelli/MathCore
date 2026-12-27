@@ -44,7 +44,7 @@ class SliceDataContextTest {
             // Then : Vérification du contexte parent
             int expectedDailyFullSize = 19; // du 2 au 28, hors week-ends : à minuit à Paris (23h UTC), la bougie du 29 est encore ouverte
             int expectedHourlyFullSize = 20 * (8 + 1); // 9h-17h les 2 bornes incluse
-            int expected5minlyFullSize = 20 * (8 * 12 + 1);
+            int expected5minlyFullSize = 20 * (8 * 12 + 6); // de 9h à 17h25
 
             int hourSize = dataContextInDays.getCandleTimeSerie(Stock.TTE, TimeFrame.HR).size();
 
