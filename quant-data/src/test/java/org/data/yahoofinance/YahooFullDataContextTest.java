@@ -6,7 +6,6 @@ import org.fin.context.FullDataContext;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -81,12 +80,12 @@ class YahooFullDataContextTest {
         // Une erreur d'heure d'été décalerait la première heure commune d'un côté du changement.
         @ParameterizedTest(name = "{0}")
         @MethodSource("org.data.yahoofinance.YahooPeriod#clockChanges")
-        @DisplayName("La première heure commune reste 9 h à Londres, 10 h à Paris, avant et après")
+        @DisplayName("La première heure commune reste l'ouverture, 8 h à Londres et 9 h à Paris, avant et après")
         void shouldKeepLocalOpeningHour(YahooPeriod period) throws DataContextException {
             FullDataContext context = loading.load(period.start(), period.end(), List.of(TimeFrame.HR), EUROPE);
 
-            assertEquals(List.of(LocalTime.of(9, 0)), openingHours(context, LONDON));
-            assertEquals(List.of(LocalTime.of(10, 0)), openingHours(context, PARIS));
+            assertEquals(List.of(LocalTime.of(8, 0)), openingHours(context, LONDON));
+            assertEquals(List.of(LocalTime.of(9, 0)), openingHours(context, PARIS));
         }
 
         // Tous les changements d'heure des 700 derniers jours, en Europe et aux États-Unis, dans un seul contexte.
@@ -104,7 +103,6 @@ class YahooFullDataContextTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("org.data.yahoofinance.YahooPeriod#clockChanges")
-        @Disabled("À vérifier : la grille HR attend 9 h, 10 h... à New York, Yahoo donne 9 h 30, 10 h 30...")
         @DisplayName("En HR, New York se charge et ouvre à 9 h 30, avant et après")
         void shouldLoadNewYorkHoursAcrossClockChange(YahooPeriod period) throws DataContextException {
             FullDataContext context = loading.load(period.start(), period.end(), List.of(TimeFrame.HR), List.of(NEW_YORK));
@@ -128,35 +126,40 @@ class YahooFullDataContextTest {
     @DisplayName("Seuil de complétion")
     class Threshold {
 
-        // Du lundi au jeudi 15 h 40 à Londres. L'heure de 17 h à Londres est dans la grille, mais la bourse ferme à 16 h 30.
-        // Intersection : cette heure est absente à Paris, donc de la grille. Londres seul : 3 dates sur 33 (9,1 %).
-        // Union : 3 sur 36 (8,3 %) à Londres, et autant à Paris, où 17 h à Londres est après la clôture.
-        @ParameterizedTest(name = "{0}, {1}, seuil {2} : chargé = {3}")
+        // Du lundi au jeudi 15 h 40 à Londres. 8 h à Londres est 9 h à Paris : les deux séances coïncident, rien n'est à compléter.
+        @ParameterizedTest(name = "{0}, {1}")
         @CsvSource({
-                "Paris et Londres, INTERSECTION, 0.00, true",
-                "Paris et Londres, INTERSECTION, 0.05, true",
-                "Paris et Londres, INTERSECTION, 0.10, true",
-                "Paris et Londres, UNION,        0.05, false",
-                "Paris et Londres, UNION,        0.10, true",
-                "Londres,          INTERSECTION, 0.05, false",
-                "Londres,          INTERSECTION, 0.10, true"
+                "Paris et Londres, INTERSECTION",
+                "Paris et Londres, UNION",
+                "Londres,          INTERSECTION"
         })
-        @DisplayName("En HR, Londres passe ou échoue selon la grille et le seuil")
-        void shouldApplyThresholdToLondonHours(String markets, CommonGridMode mode, double share, boolean loaded) {
+        @DisplayName("En HR, Paris et Londres n'ont aucune date à compléter")
+        void shouldLoadEuropeanHoursWithoutCompletion(String markets, CommonGridMode mode) {
             YahooPeriod week = YahooPeriod.recentWeek();
-            loading.mode(mode).maxCompletedShare(share);
+            loading.mode(mode).maxCompletedShare(0);
 
-            assertEquals(loaded, isLoaded(week.start(), week.end(), TimeFrame.HR, markets.equals("Londres") ? List.of(LONDON) : EUROPE));
+            assertTrue(isLoaded(week.start(), week.end(), TimeFrame.HR, markets.equals("Londres") ? List.of(LONDON) : EUROPE));
         }
 
-        // Première date 10 h à New York. La grille y contient ensuite 9 h, bourse fermée : 3 dates sur 18 (17 %).
-        @ParameterizedTest(name = "seuil {0} : chargé = {1}")
-        @CsvSource({"0.05, false", "0.10, false", "0.20, true"})
-        @DisplayName("En MI30, New York et Paris échouent à 5 % et à 10 %")
-        void shouldApplyThresholdToNewYorkHalfHours(double share, boolean loaded) {
-            loading.maxCompletedShare(share);
+        // Intersection : seules restent les demi-heures où les deux bourses sont ouvertes. Union : environ la moitié des dates
+        // manquent à New York, fermé le matin de Paris.
+        @ParameterizedTest(name = "{0}, seuil {1} : chargé = {2}")
+        @CsvSource({"INTERSECTION, 0.00, true", "UNION, 0.10, false", "UNION, 0.60, true"})
+        @DisplayName("En MI30, Paris et New York n'ont rien à compléter en intersection, trop en union")
+        void shouldApplyThresholdToNewYorkHalfHours(CommonGridMode mode, double share, boolean loaded) {
+            loading.mode(mode).maxCompletedShare(share);
 
             assertEquals(loaded, isLoaded(newYorkStart(), newYorkEnd(), TimeFrame.MI30, List.of(PARIS, NEW_YORK)));
+        }
+
+        // 15 h à Paris, 15 h 30 à New York : les bougies HR ne commencent jamais au même instant.
+        @Test
+        @DisplayName("En HR, Paris et New York n'ont aucune date commune")
+        void shouldRejectParisAndNewYorkHours() {
+            DataContextException error = assertThrows(DataContextException.class,
+                    () -> loading.load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.HR), List.of(PARIS, NEW_YORK)));
+
+            assertTrue(error.getMessage().contains("No common grid"), error.getMessage());
         }
 
         // Sur 60 séances : 3 manquantes font 5 %, 6 font 10 %.
@@ -234,7 +237,6 @@ class YahooFullDataContextTest {
         }
 
         @Test
-        @Disabled("À vérifier : la grille attend une bougie à 17 h à Londres, où la bourse ferme à 16 h 30")
         @DisplayName("Le soir, Londres se charge en HR jusqu'à sa dernière heure de séance")
         void shouldLoadLondonAfterSession() throws DataContextException {
             YahooPeriod week = YahooPeriod.recentWeek();
@@ -262,15 +264,14 @@ class YahooFullDataContextTest {
             assertMatchesYahoo(context, LONDON, TimeFrame.WK);
         }
 
-        // Avec 10 %, l'union complète 17 h à Londres (fermé) par 16 h, et la même heure à Paris par la précédente.
+        // Le matin de Paris reprend la clôture de New York la veille, et le soir de New York la dernière demi-heure de Paris.
         @Test
-        @DisplayName("En union HR, une heure où une bourse est fermée reprend l'heure précédente")
+        @DisplayName("En union MI30, une demi-heure où une bourse est fermée reprend la précédente")
         void shouldFillClosedHoursInUnion() throws DataContextException {
-            YahooPeriod week = YahooPeriod.recentWeek();
-            FullDataContext context = loading.mode(CommonGridMode.UNION).maxCompletedShare(0.10).load(week.start(), week.end(), List.of(TimeFrame.HR), EUROPE);
+            FullDataContext context = loading.mode(CommonGridMode.UNION).maxCompletedShare(0.60).load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.MI30), List.of(PARIS, NEW_YORK));
 
-            assertMatchesYahoo(context, PARIS, TimeFrame.HR);
-            assertMatchesYahoo(context, LONDON, TimeFrame.HR);
+            assertMatchesYahoo(context, PARIS, TimeFrame.MI30);
+            assertMatchesYahoo(context, NEW_YORK, TimeFrame.MI30);
         }
 
         @Test
@@ -285,9 +286,9 @@ class YahooFullDataContextTest {
         }
 
         @Test
-        @DisplayName("En MI30 avec un seuil de 20 %, Paris et New York ont les mêmes dates et les prix de Yahoo")
+        @DisplayName("En MI30, Paris et New York ont les mêmes dates et les prix de Yahoo")
         void shouldAlignParisAndNewYorkHalfHours() throws DataContextException {
-            FullDataContext context = loading.maxCompletedShare(0.20).load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.MI30), List.of(PARIS, NEW_YORK));
+            FullDataContext context = loading.load(newYorkStart(), newYorkEnd(), List.of(TimeFrame.MI30), List.of(PARIS, NEW_YORK));
 
             assertEquals(dates(context, PARIS, TimeFrame.MI30), dates(context, NEW_YORK, TimeFrame.MI30));
             assertMatchesYahoo(context, PARIS, TimeFrame.MI30);
