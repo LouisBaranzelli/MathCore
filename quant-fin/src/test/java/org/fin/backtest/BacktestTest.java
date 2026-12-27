@@ -17,6 +17,7 @@ import org.fin.strategies.pairs.PairCandidate;
 import org.fin.strategies.pairs.PairTradingCalibration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.series.TimeTools;
@@ -24,8 +25,12 @@ import org.series.ZoneIdEnum;
 import org.series.imputation.LastObservationCarriedForwardStrategy;
 import org.series.timeserie.TimeFrame;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,7 +48,7 @@ class BacktestTest {
     @DisplayName("Entre dès le premier jour, sur la dernière bougie clôturée, et sort deux jours après")
     void shouldTradeFromFirstDay() throws DataContextException {
         // Du lundi 3 au vendredi 7 juin 2024 : aucune séance fériée.
-        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D).execute(new FakeStrategy());
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
 
         ClosePosition<PairTradingCalibration> deal = book.getClosePositions().getFirst();
         assertEquals(1, book.getClosePositions().size());
@@ -60,7 +65,7 @@ class BacktestTest {
     void shouldNotDecideBeforeStart() throws DataContextException {
         FakeStrategy strategy = new FakeStrategy();
 
-        backtest("2024-06-01", "2024-06-08", Stock.BNP, TimeFrame.D).execute(strategy);
+        backtest("2024-06-01", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(strategy);
 
         assertEquals(utc("2024-06-03"), strategy.screenTimes.getFirst());
     }
@@ -71,7 +76,7 @@ class BacktestTest {
     void shouldKnowEnoughCandlesAtFirstScreen(Stock other, TimeFrame timeFrame) throws DataContextException {
         FakeStrategy strategy = new FakeStrategy();
 
-        backtest("2024-06-03", "2024-06-15", other, timeFrame).execute(strategy);
+        backtest("2024-06-03", "2024-06-15", other, timeFrame, null).execute(strategy);
 
         int size = strategy.screenSizes.getFirst();
         assertTrue(size >= Backtest.MIN_DATA, "size=" + size);
@@ -83,14 +88,36 @@ class BacktestTest {
     void shouldScreenOnceAWeek() throws DataContextException {
         FakeStrategy strategy = new FakeStrategy();
 
-        backtest("2024-06-03", "2024-06-29", Stock.BNP, TimeFrame.D).execute(strategy);
+        backtest("2024-06-03", "2024-06-29", Stock.BNP, TimeFrame.D, null).execute(strategy);
 
         assertEquals(List.of(utc("2024-06-03"), utc("2024-06-10"), utc("2024-06-17"), utc("2024-06-24")), strategy.screenTimes);
     }
 
-    private static Backtest<PairTradingCalibration> backtest(String start, String end, Instrument other, TimeFrame timeFrame) throws DataContextException {
+    @Test
+    @DisplayName("Avec un dossier, enregistre un graphique par deal clôturé")
+    void shouldSaveOneChartPerDeal(@TempDir Path charts) throws DataContextException, IOException {
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-29", Stock.BNP, TimeFrame.D, charts).execute(new FakeStrategy());
+
+        try (Stream<Path> files = Files.walk(charts)) {
+            assertEquals(book.getClosePositions().size(), files.filter(file -> file.toString().endsWith(".png")).count());
+        }
+        assertEquals(4, book.getClosePositions().size());
+    }
+
+    /** Le dossier demandé est un fichier existant : l'écriture échoue. */
+    @Test
+    @DisplayName("Un échec d'écriture des graphiques ne perd pas le résultat")
+    void shouldKeepResultWhenChartsCannotBeSaved(@TempDir Path directory) throws DataContextException, IOException {
+        Path file = Files.createFile(directory.resolve("file"));
+
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, file).execute(new FakeStrategy());
+
+        assertEquals(1, book.getClosePositions().size());
+    }
+
+    private static Backtest<PairTradingCalibration> backtest(String start, String end, Instrument other, TimeFrame timeFrame, Path charts) throws DataContextException {
         return new Backtest<>(utc(start), utc(end), new LastObservationCarriedForwardStrategy(1L, 0.0),
-                List.of(new WaveDataLoader()), List.of(Stock.TTE, other), timeFrame);
+                List.of(new WaveDataLoader()), List.of(Stock.TTE, other), timeFrame, charts);
     }
 
     private static long utc(String day) {

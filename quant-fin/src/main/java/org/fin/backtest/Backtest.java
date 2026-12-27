@@ -12,7 +12,11 @@ import org.series.imputation.ImputationStrategy;
 import org.series.timegrid.TimeGrid;
 import org.series.timegrid.TimeGridFactory;
 import org.series.timeserie.TimeFrame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
@@ -23,6 +27,9 @@ import java.util.stream.Collectors;
 
 public class Backtest<T extends Calibration> {
 
+    private static final Logger log = LoggerFactory.getLogger(Backtest.class);
+    private static final String LOG_TAG = "[BACKTEST]";
+
     FullDataContext fullDataContext;
     /** Nombre minimal de bougies clôturées connues à {@code start}, avant la première décision. */
     static final int MIN_DATA = 250;
@@ -31,12 +38,15 @@ public class Backtest<T extends Calibration> {
     TimeFrame timeframe;
     long start;
     long end;
+    private final Path chartDirectory;
 
     
-    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame) throws DataContextException {
+    /** @param chartDirectory dossier où enregistrer un graphique par deal, voir {@link DealCharts} ; null pour ne rien enregistrer */
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory) throws DataContextException {
         // attention si entreprise dans des timeszone differntes
         this.start = start;
         this.end = end;
+        this.chartDirectory = chartDirectory;
         this.timeframe = timeFrame;
         long startWithTrainset = trainingStart(start, instruments, timeFrame);
         fullDataContext = new FullDataContext(startWithTrainset, end,imputationStrategy, dataLoaders, instruments, List.of(timeFrame));
@@ -106,7 +116,20 @@ public class Backtest<T extends Calibration> {
             }
             strategyRunner.execute(sliceDataContext);
         }
+        saveCharts(strategyBook);
         return strategyBook;
+    }
+
+    /** Un échec d'écriture est loggé sans interrompre : le résultat du backtest ne doit pas être perdu pour une image. */
+    private void saveCharts(StrategyBook<T> strategyBook) {
+        if (chartDirectory == null) {
+            return;
+        }
+        try {
+            DealCharts.save(chartDirectory, strategyBook.getClosePositions(), fullDataContext, timeframe);
+        } catch (IOException e) {
+            log.error("{} chartsNotSaved directory={}", LOG_TAG, chartDirectory, e);
+        }
     }
 
 }
