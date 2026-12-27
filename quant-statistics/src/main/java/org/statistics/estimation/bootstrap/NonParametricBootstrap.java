@@ -55,7 +55,7 @@ public class NonParametricBootstrap {
                 estimates[b] = estimator.estimate(new ArrayVector(buffer)).value();
             }
 
-            log.info("{} bootstrapCompleted size={} resampleCount={}", LOG_TAG, n, resampleCount);
+            log.debug("{} bootstrapCompleted size={} resampleCount={}", LOG_TAG, n, resampleCount);
             return new BootstrapResult(originalEstimate, new Sample(estimates));
         });
     }

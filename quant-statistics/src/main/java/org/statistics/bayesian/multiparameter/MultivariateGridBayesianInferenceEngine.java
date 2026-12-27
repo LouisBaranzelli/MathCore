@@ -89,7 +89,7 @@ public class MultivariateGridBayesianInferenceEngine {
             return (likelihood * priorDensity) / normalizingConstant;
         };
 
-        log.info("{} computePosteriorDensityCompleted size={} dimension={} normalizingConstant={}", LOG_TAG, data.size(), thetaMin.size(), normalizingConstant);
+        log.debug("{} computePosteriorDensityCompleted size={} dimension={} normalizingConstant={}", LOG_TAG, data.size(), thetaMin.size(), normalizingConstant);
         return posteriorDensity;
     }
 }

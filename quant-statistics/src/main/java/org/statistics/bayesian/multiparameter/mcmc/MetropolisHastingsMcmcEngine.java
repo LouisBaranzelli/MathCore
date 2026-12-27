@@ -87,7 +87,7 @@ public class MetropolisHastingsMcmcEngine {
         }
 
         double acceptanceRate = (double) acceptedCount / (numIterations - burnIn);
-        log.info("{} sampleCompleted samples={} acceptanceRate={}", LOG_TAG, storedIndex, acceptanceRate);
+        log.debug("{} sampleCompleted samples={} acceptanceRate={}", LOG_TAG, storedIndex, acceptanceRate);
 
         return new ParameterSampleMatrix(acceptedSamples);
     }

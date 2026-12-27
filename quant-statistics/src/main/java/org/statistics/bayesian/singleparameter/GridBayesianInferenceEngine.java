@@ -103,7 +103,7 @@ public class GridBayesianInferenceEngine implements BayesianInferenceEngine {
         };
 
         ContinuousDistribution posterior = GridDiscretizedDistribution.fromDensity(posteriorDensity, thetaMin, thetaMax, gridPoints, integrator);
-        log.info("{} computePosteriorCompleted size={} normalizingConstant={} thetaMin={} thetaMax={} gridPoints={}",
+        log.debug("{} computePosteriorCompleted size={} normalizingConstant={} thetaMin={} thetaMax={} gridPoints={}",
                 LOG_TAG, data.size(), normalizingConstant, thetaMin, thetaMax, gridPoints);
         return posterior;
     }

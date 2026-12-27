@@ -80,7 +80,7 @@ public class PearsonChiSquareGoodnessOfFitTest {
 
             double pValue = 1.0 - chiSqDist.cdf(chiSquareStat);
 
-            log.info("{} goodnessOfFitTestCompleted statistic={} degreesOfFreedom={} pValue={}", LOG_TAG, chiSquareStat, degreesOfFreedom, pValue);
+            log.debug("{} goodnessOfFitTestCompleted statistic={} degreesOfFreedom={} pValue={}", LOG_TAG, chiSquareStat, degreesOfFreedom, pValue);
 
             return new GoodnessOfFitResult(n, chiSquareStat, degreesOfFreedom, pValue, contributions);
 

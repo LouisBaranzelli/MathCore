@@ -249,7 +249,7 @@ public class Graphic {
             log.error("{} saveFailed reason=unsupportedFormat format={} file={}", LOG_TAG, format, file.getPath());
             throw new IOException("Unsupported image format: " + format);
         }
-        log.info("{} saveCompleted file={} format={} width={} height={}", LOG_TAG, file.getPath(), format, width, height);
+        log.debug("{} saveCompleted file={} format={} width={} height={}", LOG_TAG, file.getPath(), format, width, height);
     }
 
     /**

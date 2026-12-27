@@ -161,7 +161,7 @@ public class MultipleLogisticRegressionEstimator {
                 converged
         );
 
-        log.info("{} fitCompleted converged={} iterations={} logLikelihood={}", LOG_TAG, converged, executedIterations, logLikelihood);
+        log.debug("{} fitCompleted converged={} iterations={} logLikelihood={}", LOG_TAG, converged, executedIterations, logLikelihood);
         return result;
     }
 
