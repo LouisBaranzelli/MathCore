@@ -4,7 +4,6 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.ZonedDateTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.Set;
 
 /**
@@ -38,14 +37,14 @@ public final class UsMarketHolidays {
         int year = date.getYear();
         return SPECIAL_CLOSURES.contains(date)
                 || date.equals(newYear(year))
-                || date.equals(nthWeekday(year, Month.JANUARY, 3, DayOfWeek.MONDAY)) // Martin Luther King
-                || date.equals(nthWeekday(year, Month.FEBRUARY, 3, DayOfWeek.MONDAY)) // Washington
-                || date.equals(easterSunday(year).minusDays(2)) // Vendredi saint
-                || date.equals(LocalDate.of(year, Month.MAY, 1).with(TemporalAdjusters.lastInMonth(DayOfWeek.MONDAY))) // Memorial Day
+                || date.equals(HolidayRules.nthWeekday(year, Month.JANUARY, 3, DayOfWeek.MONDAY)) // Martin Luther King
+                || date.equals(HolidayRules.nthWeekday(year, Month.FEBRUARY, 3, DayOfWeek.MONDAY)) // Washington
+                || HolidayRules.isGoodFriday(date) // Vendredi saint
+                || date.equals(HolidayRules.lastWeekday(year, Month.MAY, DayOfWeek.MONDAY)) // Memorial Day
                 || (year >= FIRST_JUNETEENTH_YEAR && date.equals(observed(LocalDate.of(year, Month.JUNE, 19)))) // Juneteenth
                 || date.equals(observed(LocalDate.of(year, Month.JULY, 4)))
-                || date.equals(nthWeekday(year, Month.SEPTEMBER, 1, DayOfWeek.MONDAY)) // Labor Day
-                || date.equals(nthWeekday(year, Month.NOVEMBER, 4, DayOfWeek.THURSDAY)) // Thanksgiving
+                || date.equals(HolidayRules.nthWeekday(year, Month.SEPTEMBER, 1, DayOfWeek.MONDAY)) // Labor Day
+                || date.equals(HolidayRules.nthWeekday(year, Month.NOVEMBER, 4, DayOfWeek.THURSDAY)) // Thanksgiving
                 || date.equals(observed(LocalDate.of(year, Month.DECEMBER, 25)));
     }
 
@@ -61,21 +60,5 @@ public final class UsMarketHolidays {
             case SUNDAY -> holiday.plusDays(1);
             default -> holiday;
         };
-    }
-
-    private static LocalDate nthWeekday(int year, Month month, int n, DayOfWeek dayOfWeek) {
-        return LocalDate.of(year, month, 1).with(TemporalAdjusters.dayOfWeekInMonth(n, dayOfWeek));
-    }
-
-    /** Dimanche de Pâques grégorien, algorithme de Meeus. */
-    private static LocalDate easterSunday(int year) {
-        int a = year % 19;
-        int b = year / 100;
-        int c = year % 100;
-        int h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30;
-        int l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7;
-        int m = (a + 11 * h + 22 * l) / 451;
-        int n = h + l - 7 * m + 114;
-        return LocalDate.of(year, n / 31, n % 31 + 1);
     }
 }
