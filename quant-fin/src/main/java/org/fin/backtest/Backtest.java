@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -99,7 +100,9 @@ public class Backtest<T extends Calibration> {
                             leg -> subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast()));
             ClosePosition<T> closePosition = new ClosePosition<>(exitDecision.position(), exitCandles, exitDecision.at(), exitDecision.reason());
             strategyBook.close(closePosition);
-            //ajouter des log info
+            closePosition.position().legs().forEach(leg -> log.info("{} legClosed id={} instrument={} side={} entry={} exit={} returnPct={}",
+                    LOG_TAG, closePosition.position().id(), leg.instrument().getTicker(), leg.side(), leg.entry().close(),
+                    exitCandles.get(leg.instrument()).close(), String.format(Locale.ROOT, "%+.2f", 100 * closePosition.legReturn(leg))));
         };
 
         StrategyRunner<T> strategyRunner = builder.onEntry(onEntryConsumer).onExit(exitDecisionConsumer).build();

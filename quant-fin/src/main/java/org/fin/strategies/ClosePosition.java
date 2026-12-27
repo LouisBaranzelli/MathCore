@@ -41,4 +41,16 @@ public record ClosePosition<C extends Calibration>(OpenPosition<C> position,
             throw new IllegalArgumentException("exitTime must not be before entryTime");
         }
     }
+
+    /**
+     * Variation de {@code leg} entre l'entrée et la sortie, en fraction du prix d'entrée (0,02 = +2 %), positive si la
+     * jambe gagne : une jambe SHORT gagne quand le prix baisse. Prix : clôtures des bougies d'exécution, hors frais.
+     *
+     * @param leg jambe de {@code position}
+     */
+    public double legReturn(FilledLeg leg) {
+        double entry = leg.entry().close();
+        double variation = (exits.get(leg.instrument()).close() - entry) / entry;
+        return leg.side() == Side.LONG ? variation : -variation;
+    }
 }
