@@ -16,7 +16,6 @@ import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -29,7 +28,6 @@ public class YahooFinanceLoader implements DataLoader {
     private final DataSaver[] savers;
     private final DataLoader defaultLoader;
     private final Clock clock;
-    private final YahooFinanceFetcher fetcher;
     private static Logger logger = LoggerFactory.getLogger(YahooFinanceLoader.class);
     private static final int REST_TIME = 500; // délai d'attente en ms pour ne pas surcharcher l'API
 
@@ -43,12 +41,6 @@ public class YahooFinanceLoader implements DataLoader {
 
     /** @param clock heure actuelle, qui détermine les bougies terminées, donc enregistrables */
     YahooFinanceLoader(Clock clock, DataLoader defaultLoader, DataSaver... savers) {
-        this(YahooFinanceLoader::fetchFromYahoo, clock, defaultLoader, savers);
-    }
-
-    /** @param fetcher source des réponses de Yahoo, remplacée par une simulation dans les tests */
-    YahooFinanceLoader(YahooFinanceFetcher fetcher, Clock clock, DataLoader defaultLoader, DataSaver... savers) {
-        this.fetcher = fetcher;
         this.clock = clock;
         this.savers = savers;
         this.defaultLoader = defaultLoader;
@@ -82,10 +74,12 @@ public class YahooFinanceLoader implements DataLoader {
                 instrument.getTicker(), YahooFinanceIntervalService.getTicker(timeFrame), startAdapted, endAdapted);
 
         logger.trace("[LOADER] - {} - url: {}",getLabel(), urlStr);
+        FetcherUrl fetcherUrl = new FetcherUrl(urlStr);
         JSONObject root;
         String baseErrorMessage = String.format("(%s) Fetching data failed for %s (%s): ", getLabel(), instrument.getLabel(), timeFrame.getLabel());
         try {
-            root = fetcher.fetch(urlStr);
+            root = fetcherUrl.fetch();
+            Thread.sleep(YahooFinanceLoader.REST_TIME);
         } catch (InterruptedException e) {
             throw new RuntimeException(baseErrorMessage + e.getMessage());
         }
@@ -183,12 +177,6 @@ public class YahooFinanceLoader implements DataLoader {
 
         onSuccessLoading(instrument, timeFrame, candles);
         return candles;
-    }
-
-    private static JSONObject fetchFromYahoo(String url) throws IOException, InterruptedException {
-        JSONObject root = new FetcherUrl(url).fetch();
-        Thread.sleep(REST_TIME);
-        return root;
     }
 
     private double value(JSONArray arr, int idx, Instrument instrument, TimeFrame timeFrame) throws LoadingException {
