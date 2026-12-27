@@ -19,6 +19,18 @@ final class HolidayRules {
         return date.equals(easterSunday(date.getYear()).plusDays(1));
     }
 
+    static boolean isAscension(LocalDate date) {
+        return date.equals(easterSunday(date.getYear()).plusDays(39));
+    }
+
+    static boolean isWhitMonday(LocalDate date) {
+        return date.equals(easterSunday(date.getYear()).plusDays(50));
+    }
+
+    static boolean isChristmasEveOrNewYearsEve(LocalDate date) {
+        return date.getMonth() == Month.DECEMBER && (date.getDayOfMonth() == 24 || date.getDayOfMonth() == 31);
+    }
+
     /**
      * Noël et le 26 décembre, reportés aux jours ouvrés suivants s'ils tombent un week-end (Royaume-Uni, Canada). Le 27 et
      * le 28 ne sont chômés que s'ils tombent un lundi ou un mardi, donc juste après un week-end qui contient un des deux fériés.

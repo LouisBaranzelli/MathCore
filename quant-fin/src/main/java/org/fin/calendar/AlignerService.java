@@ -38,7 +38,10 @@ public class AlignerService {
             case CA -> CanadaMarketHolidays::isHoliday;
             case GB -> UkMarketHolidays::isHoliday;
             case NL -> NetherlandsMarketHolidays::isHoliday;
-            case FR, DE, IT, ES, BE, CH -> EuropeanMarketHolidays::isHoliday;
+            case DE -> GermanyMarketHolidays::isHoliday;
+            case IT -> ItalyMarketHolidays::isHoliday;
+            case CH -> SwitzerlandMarketHolidays::isHoliday;
+            case FR, ES, BE -> EuropeanMarketHolidays::isHoliday;
         };
     }
 

@@ -48,7 +48,11 @@ class AlignerServiceTest {
             "CA, 2026-07-01, true", "GB, 2026-07-01, false",
             "GB, 2026-08-31, true", "NL, 2026-08-31, false",
             "NL, 2025-12-26, true", "US, 2025-12-26, false",
-            "FR, 2026-05-01, true", "GB, 2026-05-01, false"
+            "FR, 2026-05-01, true", "GB, 2026-05-01, false",
+            "FR, 2025-12-26, true", "ES, 2025-12-26, true", "BE, 2025-12-26, true",
+            "DE, 2026-12-24, true", "FR, 2026-12-24, false",
+            "IT, 2025-08-15, true", "DE, 2025-08-15, false",
+            "CH, 2026-05-14, true", "IT, 2026-05-14, false"
     })
     @DisplayName("Chaque pays suit les fermetures de sa bourse")
     void shouldUseCountryCalendar(Country country, String day, boolean expected) {
