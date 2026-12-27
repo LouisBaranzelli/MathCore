@@ -1,0 +1,184 @@
+package org.fin.backtest;
+
+import org.fin.candles.Candle;
+import org.fin.context.DataContext;
+import org.fin.context.DataContextException;
+import org.fin.instruments.Instrument;
+import org.fin.instruments.Stock;
+import org.fin.loading.DataLoader;
+import org.fin.loading.VectorDataLoader;
+import org.fin.strategies.Candidate;
+import org.fin.strategies.ClosePosition;
+import org.fin.strategies.OpenPosition;
+import org.fin.strategies.Side;
+import org.fin.strategies.Strategy;
+import org.fin.strategies.StrategyBook;
+import org.fin.strategies.pairs.PairCandidate;
+import org.fin.strategies.pairs.PairTradingCalibration;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.series.TimeTools;
+import org.series.ZoneIdEnum;
+import org.series.imputation.LastObservationCarriedForwardStrategy;
+import org.series.timeserie.TimeFrame;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Backtest d'une stratégie factice sur des bougies synthétiques : elle propose TotalEnergies / BNP à chaque screen,
+ * entre dès que possible et sort deux jours plus tard.
+ */
+@DisplayName("Backtest")
+class BacktestTest {
+
+    private static final long DAY = 86_400L;
+
+    @Test
+    @DisplayName("Entre dès le premier jour, sur la dernière bougie clôturée, et sort deux jours après")
+    void shouldTradeFromFirstDay() throws DataContextException {
+        // Du lundi 3 au vendredi 7 juin 2024 : aucune séance fériée.
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
+
+        ClosePosition<PairTradingCalibration> deal = book.getClosePositions().getFirst();
+        assertEquals(1, book.getClosePositions().size());
+        assertEquals("FakeStrategy", deal.position().strategyId());
+        assertEquals("FakeStrategy-1", deal.position().id());
+        assertEquals(utc("2024-06-03"), deal.position().entryTime());
+        assertEquals(utc("2024-05-31"), deal.position().legs().getFirst().entry().timestamp()); // vendredi
+        assertEquals(utc("2024-06-05"), deal.exitTime());
+        assertEquals(utc("2024-06-04"), deal.exits().get(Stock.TTE).timestamp());
+    }
+
+    @Test
+    @DisplayName("Un début le week-end ne donne aucune décision avant lui")
+    void shouldNotDecideBeforeStart() throws DataContextException {
+        FakeStrategy strategy = new FakeStrategy();
+
+        backtest("2024-06-01", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(strategy);
+
+        assertEquals(utc("2024-06-03"), strategy.screenTimes.getFirst());
+    }
+
+    @ParameterizedTest(name = "TotalEnergies et {0} en {1}")
+    @CsvSource({"BNP, D", "AAPL, D", "BNP, HR", "AAPL, MI30", "BNP, MI5", "BNP, WK"})
+    @DisplayName("Le premier screen dispose de 250 bougies communes, sans charger beaucoup plus")
+    void shouldKnowEnoughCandlesAtFirstScreen(Stock other, TimeFrame timeFrame) throws DataContextException {
+        FakeStrategy strategy = new FakeStrategy();
+
+        backtest("2024-06-03", "2024-06-15", other, timeFrame, null).execute(strategy);
+
+        int size = strategy.screenSizes.getFirst();
+        assertTrue(size >= Backtest.MIN_DATA, "size=" + size);
+        assertTrue(size <= 2 * Backtest.MIN_DATA, "size=" + size);
+    }
+
+    @Test
+    @DisplayName("Le screen tourne une fois par semaine")
+    void shouldScreenOnceAWeek() throws DataContextException {
+        FakeStrategy strategy = new FakeStrategy();
+
+        backtest("2024-06-03", "2024-06-29", Stock.BNP, TimeFrame.D, null).execute(strategy);
+
+        assertEquals(List.of(utc("2024-06-03"), utc("2024-06-10"), utc("2024-06-17"), utc("2024-06-24")), strategy.screenTimes);
+    }
+
+    @Test
+    @DisplayName("Avec un dossier, enregistre un graphique par deal clôturé")
+    void shouldSaveOneChartPerDeal(@TempDir Path charts) throws DataContextException, IOException {
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-29", Stock.BNP, TimeFrame.D, charts).execute(new FakeStrategy());
+
+        try (Stream<Path> files = Files.walk(charts)) {
+            assertEquals(book.getClosePositions().size(), files.filter(file -> file.toString().endsWith(".png")).count());
+        }
+        assertEquals(4, book.getClosePositions().size());
+    }
+
+    /** Le dossier demandé est un fichier existant : l'écriture échoue. */
+    @Test
+    @DisplayName("Un échec d'écriture des graphiques ne perd pas le résultat")
+    void shouldKeepResultWhenChartsCannotBeSaved(@TempDir Path directory) throws DataContextException, IOException {
+        Path file = Files.createFile(directory.resolve("file"));
+
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, file).execute(new FakeStrategy());
+
+        assertEquals(1, book.getClosePositions().size());
+    }
+
+    private static Backtest<PairTradingCalibration> backtest(String start, String end, Instrument other, TimeFrame timeFrame, Path charts) throws DataContextException {
+        return new Backtest<>(utc(start), utc(end), new LastObservationCarriedForwardStrategy(1L, 0.0),
+                List.of(new WaveDataLoader()), List.of(Stock.TTE, other), timeFrame, charts);
+    }
+
+    private static long utc(String day) {
+        return TimeTools.fromDateTimeStringToLong(day + "T00:00:00", ZoneIdEnum.UTC);
+    }
+
+    /** Une bougie par date valide demandée, au prix oscillant autour de 100. */
+    private static final class WaveDataLoader implements DataLoader {
+
+        @Override
+        public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame) {
+            return VectorDataLoader.validDates(instrument, timeFrame, start, end).stream()
+                    .map(date -> {
+                        double price = 100 + 10 * Math.sin(date / (20.0 * DAY));
+                        return Candle.ofPrice(instrument, date, price, price + 1, price - 1, price + 0.5, 1000);
+                    })
+                    .toList();
+        }
+
+        @Override
+        public String getLabel() {
+            return "wave";
+        }
+
+        @Override
+        public void onSuccessLoading(Instrument instrument, TimeFrame timeFrame, List<Candle> candles) {
+        }
+    }
+
+    private static final class FakeStrategy implements Strategy<PairTradingCalibration> {
+
+        private final List<Long> screenTimes = new ArrayList<>();
+        private final List<Integer> screenSizes = new ArrayList<>();
+
+        @Override
+        public List<Candidate<PairTradingCalibration>> screen(DataContext history) {
+            screenTimes.add(history.getCurrentTimestamp());
+            screenSizes.add(history.getSize(history.getTimeFrames()[0]));
+            long now = history.getCurrentTimestamp();
+            Instrument other = history.getInstruments().stream().filter(instrument -> instrument != Stock.TTE).findFirst().orElseThrow();
+            return List.of(new PairCandidate(new PairTradingCalibration(Stock.TTE, other, history.getTimeFrames()[0], 0.0, 1.0, 1.0, 5.0, now, 0.8), now));
+        }
+
+        @Override
+        public boolean isStillValid(PairTradingCalibration calibration, DataContext history) {
+            return true;
+        }
+
+        @Override
+        public Side side(PairTradingCalibration calibration, DataContext history) {
+            return Side.LONG;
+        }
+
+        @Override
+        public double strength(PairTradingCalibration calibration, DataContext history) {
+            return 1.0;
+        }
+
+        @Override
+        public double sellPressure(OpenPosition<PairTradingCalibration> position, DataContext history) {
+            return history.getCurrentTimestamp() >= position.entryTime() + 2 * DAY ? 1.0 : 0.0;
+        }
+    }
+}

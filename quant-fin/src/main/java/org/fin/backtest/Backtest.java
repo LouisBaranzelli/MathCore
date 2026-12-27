@@ -12,7 +12,12 @@ import org.series.imputation.ImputationStrategy;
 import org.series.timegrid.TimeGrid;
 import org.series.timegrid.TimeGridFactory;
 import org.series.timeserie.TimeFrame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -22,39 +27,72 @@ import java.util.stream.Collectors;
 
 public class Backtest<T extends Calibration> {
 
+    private static final Logger log = LoggerFactory.getLogger(Backtest.class);
+    private static final String LOG_TAG = "[BACKTEST]";
+
     FullDataContext fullDataContext;
-    long MIN_DATA = 250;
+    /** Nombre minimal de bougies clôturées connues à {@code start}, avant la première décision. */
+    static final int MIN_DATA = 250;
+    /** Délai entre deux screens, en secondes : le screen est trop coûteux pour tourner à chaque bougie. */
+    static final long SCREEN_PERIOD = Duration.ofDays(7).toSeconds();
     TimeFrame timeframe;
     long start;
     long end;
+    private final Path chartDirectory;
 
     
-    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame) throws DataContextException {
+    /** @param chartDirectory dossier où enregistrer un graphique par deal, voir {@link DealCharts} ; null pour ne rien enregistrer */
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory) throws DataContextException {
         // attention si entreprise dans des timeszone differntes
         this.start = start;
         this.end = end;
-        int numberValuesExpected  = TimeTools.getNumberValuesStartingFromEndBetween(start, end, timeFrame, ZoneIdEnum.UTC.getZoneId());
-        double ratioWithTrainset = (numberValuesExpected + MIN_DATA) / (double) numberValuesExpected;
-        long startWithTrainset = end - (long) ((end - start) * ratioWithTrainset);
+        this.chartDirectory = chartDirectory;
+        this.timeframe = timeFrame;
+        long startWithTrainset = trainingStart(start, instruments, timeFrame);
         fullDataContext = new FullDataContext(startWithTrainset, end,imputationStrategy, dataLoaders, instruments, List.of(timeFrame));
     }
 
+    /**
+     * Début du chargement qui donne au moins {@link #MIN_DATA} bougies clôturées à {@code start}. Compte les dates où
+     * tous les instruments cotent, comme le contexte : ni week-ends, ni nuits, ni jours fériés.
+     */
+    private static long trainingStart(long start, List<Instrument> instruments, TimeFrame timeFrame) {
+        long day = Duration.ofDays(1).toSeconds();
+        // Au moins une semaine, pour ne pas tomber sur une fenêtre sans aucune séance.
+        long step = Math.max(MIN_DATA * timeFrame.getDuration().toSeconds(), 7 * day);
+        long from = start;
+        CandleTimeGrid history;
+        int last;
+        do {
+            from -= step;
+            long windowStart = from;
+            history = CandleTimeGrid.intersection(instruments.stream()
+                    .map(instrument -> new CandleTimeGrid(AlignerService.getExpectedGrid(instrument, timeFrame, windowStart, start), timeFrame))
+                    .toList());
+            last = history.lastClosedIndex(start);
+        } while (last + 1 < MIN_DATA);
+        // Une bougie D est datée à minuit UTC, après minuit à Paris : un jour de marge pour ne pas perdre la première.
+        return history.grid().getTimeStamp(last + 1 - MIN_DATA) - day;
+    }
+
     public StrategyBook<T> execute(Strategy<T> strategy) {
+        String strategyId = strategy.getClass().getSimpleName();
         StrategyBook<T> strategyBook = new StrategyBook<>();
         StrategyRunner.Builder<T> builder = StrategyRunner.builder(strategy, strategyBook);
 
         Consumer<EntryDecision<T>> onEntryConsumer = entryDecision -> {
-            DataContext subdataContext = new SliceDataContext(start, entryDecision.at(), fullDataContext);
+            DataContext subdataContext = new SliceDataContext(fullDataContext.getStart(), entryDecision.at(), fullDataContext);
             List<FilledLeg> legs = entryDecision.legs().stream().map(leg -> {
                 return new FilledLeg(leg.instrument(), leg.side(), 1,  subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast());
             }).toList();
-            OpenPosition<T>  openPosition = new OpenPosition<>("", "", entryDecision.direction(), legs, entryDecision.at(), entryDecision.candidate().getCalibration());
+            int number = strategyBook.getOpenPositions().size() + strategyBook.getClosePositions().size() + 1;
+            OpenPosition<T>  openPosition = new OpenPosition<>(strategyId + "-" + number, strategyId, entryDecision.direction(), legs, entryDecision.at(), entryDecision.candidate().getCalibration());
             strategyBook.open(openPosition);
             // ajouter une trace du logger
         };
 
         Consumer<ExitDecision<T>> exitDecisionConsumer = exitDecision -> {
-            DataContext subdataContext = new SliceDataContext(start, exitDecision.at(), fullDataContext);
+            DataContext subdataContext = new SliceDataContext(fullDataContext.getStart(), exitDecision.at(), fullDataContext);
             Map<Instrument, Candle> exitCandles = exitDecision.position().legs().stream()
                     .collect(Collectors.toMap(
                             FilledLeg::instrument,
@@ -64,18 +102,34 @@ public class Backtest<T extends Calibration> {
             //ajouter des log info
         };
 
-        StrategyRunner<T> strategyRunner = builder.onEntry(onEntryConsumer).onExit().build();
-        strategyRunner.
+        StrategyRunner<T> strategyRunner = builder.onEntry(onEntryConsumer).onExit(exitDecisionConsumer).build();
         CandleTimeGrid candleTimeGrid = fullDataContext.getTimeGrid(timeframe);
-        DataContext sliceDataContextDataContext = null;
-        int indexStart = candleTimeGrid.floorIndex(start, ZoneIdEnum.UTC.getZoneId());
-        for (long i = indexStart; i < fullDataContext.getSize(this.timeframe); i++){
-            sliceDataContextDataContext = new SliceDataContext(fullDataContext.getStart(), candleTimeGrid.grid().getTimeStamp(indexStart), fullDataContext);
-            strategyRunner.execute(sliceDataContextDataContext);
-
+        // Première date à partir de start : aucune décision avant le début demandé.
+        int indexStart = candleTimeGrid.grid().floorIndex(start - 1) + 1;
+        long nextScreen = start;
+        for (int i = indexStart; i < candleTimeGrid.grid().size(); i++){
+            long now = candleTimeGrid.grid().getTimeStamp(i);
+            DataContext sliceDataContext = new SliceDataContext(fullDataContext.getStart(), now, fullDataContext);
+            if (now >= nextScreen) {
+                strategyRunner.screen(sliceDataContext);
+                nextScreen = now + SCREEN_PERIOD;
+            }
+            strategyRunner.execute(sliceDataContext);
         }
+        saveCharts(strategyBook);
+        return strategyBook;
+    }
 
-
+    /** Un échec d'écriture est loggé sans interrompre : le résultat du backtest ne doit pas être perdu pour une image. */
+    private void saveCharts(StrategyBook<T> strategyBook) {
+        if (chartDirectory == null) {
+            return;
+        }
+        try {
+            DealCharts.save(chartDirectory, strategyBook.getClosePositions(), fullDataContext, timeframe);
+        } catch (IOException e) {
+            log.error("{} chartsNotSaved directory={}", LOG_TAG, chartDirectory, e);
+        }
     }
 
 }
