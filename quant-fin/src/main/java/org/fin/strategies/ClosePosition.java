@@ -1,0 +1,44 @@
+package org.fin.strategies;
+
+import org.fin.candles.Candle;
+import org.fin.instruments.Instrument;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Position clôturée : la position d'origine et l'exécution de sa sortie. Conservée par le {@link StrategyBook}
+ * comme matière première des statistiques. Clôture totale uniquement : sens et quantités sont ceux de l'entrée.
+ *
+ * @param position position d'origine, avec ses jambes d'entrée et sa calibration
+ * @param exits    bougie d'exécution de la sortie, pour chaque instrument des jambes de {@code position}
+ * @param exitTime instant de sortie, en secondes epoch, ≥ {@code position.entryTime()}
+ * @param reason   motif de la sortie
+ */
+public record ClosePosition<C extends Calibration>(OpenPosition<C> position,
+                                                   Map<Instrument, Candle> exits,
+                                                   long exitTime,
+                                                   ExitReason reason) {
+
+    private static final Logger log = LoggerFactory.getLogger(ClosePosition.class);
+    private static final String LOG_TAG = "[CLOSE POSITION]";
+
+    public ClosePosition {
+        Objects.requireNonNull(position, "position must not be null");
+        Objects.requireNonNull(reason, "reason must not be null");
+        exits = Map.copyOf(Objects.requireNonNull(exits, "exits must not be null"));
+        Set<Instrument> expected = position.legs().stream().map(FilledLeg::instrument).collect(Collectors.toSet());
+        if (!expected.equals(exits.keySet())) {
+            log.error("{} invalidArgument reason=exitsInconsistentWithLegs expected={} actual={}", LOG_TAG, expected, exits.keySet());
+            throw new IllegalArgumentException("exits must cover exactly the instruments of the position legs");
+        }
+        if (exitTime < position.entryTime()) {
+            log.error("{} invalidArgument reason=exitBeforeEntry entryTime={} exitTime={}", LOG_TAG, position.entryTime(), exitTime);
+            throw new IllegalArgumentException("exitTime must not be before entryTime");
+        }
+    }
+}

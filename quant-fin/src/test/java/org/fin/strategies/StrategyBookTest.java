@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.series.timeserie.TimeFrame;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -144,21 +145,58 @@ class StrategyBookTest {
         assertThrows(NullPointerException.class, () -> book.addCandidate(null));
     }
 
-    @Test
-    @DisplayName("Retire une position clôturée")
-    void closeShouldRemovePosition() {
-        OpenPosition<PairTradingCalibration> position = position(calibration(Indicator.VIX, Indicator.DXY, 2.0));
-        book.open(position);
-
-        book.close(position);
-
-        assertTrue(book.getOpenPositions().isEmpty());
+    private static ClosePosition<PairTradingCalibration> closed(OpenPosition<PairTradingCalibration> position) {
+        return new ClosePosition<>(position, Map.of(Indicator.VIX, Candle.randomCandle(10L), Indicator.DXY, Candle.randomCandle(10L)),
+                10L, ExitReason.SELL_PRESSURE);
     }
 
     @Test
-    @DisplayName("Refuse de clôturer une position absente")
+    @DisplayName("Déplace une position clôturée vers l'historique")
+    void closeShouldMovePositionToHistory() {
+        OpenPosition<PairTradingCalibration> position = position(calibration(Indicator.VIX, Indicator.DXY, 2.0));
+        ClosePosition<PairTradingCalibration> closed = closed(position);
+        book.open(position);
+
+        book.close(closed);
+
+        assertTrue(book.getOpenPositions().isEmpty());
+        assertEquals(List.of(closed), book.getClosePositions());
+    }
+
+    /** L'historique n'est pas indexé par clé : un deuxième aller-retour n'écrase pas le premier. */
+    @Test
+    @DisplayName("Garde chaque clôture d'une même relation, dans l'ordre")
+    void closeShouldKeepEveryRoundTrip() {
+        ClosePosition<PairTradingCalibration> first = closed(position(calibration(Indicator.VIX, Indicator.DXY, 2.0)));
+        ClosePosition<PairTradingCalibration> second = closed(position(calibration(Indicator.VIX, Indicator.DXY, 3.5)));
+
+        book.open(first.position());
+        book.close(first);
+        book.open(second.position());
+        book.close(second);
+
+        assertEquals(List.of(first, second), book.getClosePositions());
+    }
+
+    @Test
+    @DisplayName("Refuse de clôturer une position absente, sans toucher à l'historique")
     void closeShouldRejectUnknownPosition() {
-        assertThrows(IllegalStateException.class, () -> book.close(position(calibration(Indicator.VIX, Indicator.DXY, 2.0))));
+        ClosePosition<PairTradingCalibration> closed = closed(position(calibration(Indicator.VIX, Indicator.DXY, 2.0)));
+
+        assertThrows(IllegalStateException.class, () -> book.close(closed));
+        assertTrue(book.getClosePositions().isEmpty());
+    }
+
+    /** Même relation mais autre position : l'historique décrirait une entrée qui n'a pas eu lieu. */
+    @Test
+    @DisplayName("Refuse de clôturer une autre position que celle ouverte sur la relation")
+    void closeShouldRejectOtherPositionOnSameRelation() {
+        OpenPosition<PairTradingCalibration> opened = position(calibration(Indicator.VIX, Indicator.DXY, 2.0));
+        book.open(opened);
+        ClosePosition<PairTradingCalibration> other = closed(position(calibration(Indicator.VIX, Indicator.DXY, 3.5)));
+
+        assertThrows(IllegalStateException.class, () -> book.close(other));
+        assertEquals(List.of(opened), book.getOpenPositions());
     }
 
     /** VIX/DXY est déjà en position : son candidat est ignoré, CAC40/DXY reste candidat. */
