@@ -759,7 +759,6 @@ public enum Stock implements GeographicInstrument {
     VST("VST", "Vistra Corp.", Field.ELECTRIC_UTILITIES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VTR("VTR", "Ventas", Field.EQUITY_REAL_ESTATE_INVESTMENT_TRUSTS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VTRS("VTRS", "Viatris", Field.PHARMACEUTICALS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
-    VYLR("VYLR", "Vylor", Field.FOOD_PRODUCTS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     VZ("VZ", "Verizon", Field.DIVERSIFIED_TELECOMMUNICATION_SERVICES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     WAB("WAB", "Wabtec", Field.MACHINERY, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     WAT("WAT", "Waters Corporation", Field.LIFE_SCIENCES_TOOLS_SERVICES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
@@ -788,7 +787,7 @@ public enum Stock implements GeographicInstrument {
 
     // --- Nasdaq 100, hors S&P 500 (composition au 21/12/2026) ---
     ALAB("ALAB", "Astera Labs", Field.SEMICONDUCTORS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
-    ANT("ANT", "Anthropic", Field.SOFTWARE, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
+//    ANT("ANT", "Anthropic", Field.SOFTWARE, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     ARM("ARM", "Arm Holdings", Field.SEMICONDUCTORS, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     ASML("ASML", "ASML Holding", Field.SEMICONDUCTOR_EQUIPMENT, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
     CCEP("CCEP", "Coca-Cola Europacific Partners", Field.BEVERAGES, Country.US, Currency.USD, ZoneIdEnum.AMERICA_NEW_YORK),
@@ -811,7 +810,6 @@ public enum Stock implements GeographicInstrument {
     ABF("ABF.L", "Associated British Foods", Field.FOOD_PRODUCTS, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
     ADM_GB("ADM.L", "Admiral Group", Field.INSURANCE, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
     ALW("ALW.L", "Alliance Witan", Field.CAPITAL_MARKETS, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
-    AMC("AMC.L", "Airtel Mobile Commerce", Field.DIVERSIFIED_FINANCIAL_SERVICES, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
     ANTO("ANTO.L", "Antofagasta", Field.METALS_MINING, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
     AUTO("AUTO.L", "Autotrader Group", Field.INTERACTIVE_MEDIA_SERVICES, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
     AV("AV.L", "Aviva", Field.INSURANCE, Country.GB, Currency.GBX, ZoneIdEnum.EUROPE_LONDON),
@@ -943,7 +941,7 @@ public enum Stock implements GeographicInstrument {
     ATD("ATD.TO", "Alimentation Couche-Tard", Field.FOOD_STAPLES_RETAILING, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
     BAM("BAM.TO", "Brookfield Asset Management", Field.CAPITAL_MARKETS, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
     BCE("BCE.TO", "BCE", Field.DIVERSIFIED_TELECOMMUNICATION_SERVICES, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
-    BIP_UN("BIP-UN.TO", "Brookfield Infrastructure Partners", Field.MULTI_UTILITIES, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
+//    BIP_UN("BIP-UN.TO", "Brookfield Infrastructure Partners", Field.MULTI_UTILITIES, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
     BMO("BMO.TO", "Bank of Montreal", Field.BANKS, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
     BN_CA("BN.TO", "Brookfield Corporation", Field.CAPITAL_MARKETS, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),
     BNS("BNS.TO", "Bank of Nova Scotia", Field.BANKS, Country.CA, Currency.CAD, ZoneIdEnum.AMERICA_TORONTO),

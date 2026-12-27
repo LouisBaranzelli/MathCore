@@ -3,6 +3,7 @@ package org.data;
 import org.data.csv.CsvInstrumentDataBase;
 import org.data.csv.DataSaver;
 import org.data.yahoofinance.YahooFinanceLoader;
+import org.fin.context.CommonGridMode;
 import org.fin.instruments.Country;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
@@ -24,17 +25,20 @@ public class MainLoader {
 
     public static void main(String[] args) throws DataContextException {
 
-        Country country = Country.BE;
+        Country country = Country.GB;
         String dirCsv = "C:\\Users\\baran\\Documents\\csv_files";
         List<TimeFrame> timeFrames = List.of(TimeFrame.D);
         List<Instrument> instruments = InstrumentService.findByCountry(country);
 
 
-        long start = TimeTools.fromDayStringToLong("2020-01-02", ZoneIdEnum.EUROPE_PARIS);
+        long start = TimeTools.fromDayStringToLong("2020-01-02", ZoneIdEnum.UTC);
         long end = TimeTools.fromDayStringToLong("2026-07-11", ZoneIdEnum.UTC); // clôture de la bougie D du vendredi 10
         DataLoader csvLoader = new CsvInstrumentDataBase(new File(dirCsv).toPath());
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(csvLoader, (DataSaver) csvLoader);
         ImputationStrategy imputationStrategy = new StubImputationStrategy();
-        FullDataContext context = new FullDataContext(start, end, imputationStrategy, List.of(csvLoader, yahooFinanceLoader), instruments, timeFrames);
+
+        FullDataContext context = new FullDataContext(start, end, imputationStrategy, List.of(csvLoader, yahooFinanceLoader), instruments, timeFrames, CommonGridMode.INTERSECTION, 0.2);
+
+
     }
 }

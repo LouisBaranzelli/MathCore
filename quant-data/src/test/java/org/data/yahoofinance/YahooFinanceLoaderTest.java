@@ -160,7 +160,7 @@ class YahooFinanceLoaderTest {
         // Given
         ZoneIdEnum zone = ZoneIdEnum.EUROPE_PARIS;
         long start = TimeTools.fromDayStringToLong("2026-08-11", zone);
-        long end = TimeTools.fromDayStringToLong("2026-08-17", ZoneIdEnum.UTC); // clôture de la semaine du vendredi 14
+        long end = TimeTools.fromDayStringToLong("2026-08-15", zone);
 
         DataLoader yahooFinanceLoader = new YahooFinanceLoader(loaderCsv, (DataSaver) loaderCsv);
         ImputationStrategy imputationStrategy = new StubImputationStrategy();

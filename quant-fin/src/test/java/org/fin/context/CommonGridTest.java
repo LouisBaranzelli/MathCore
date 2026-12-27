@@ -5,6 +5,7 @@ import org.fin.candles.CandleTimeSerie;
 import org.fin.instruments.Instrument;
 import org.fin.loading.DataLoader;
 import org.fin.loading.LoadingException;
+import org.fin.loading.NotLastDataException;
 import org.fin.loading.VectorDataLoader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -107,6 +109,16 @@ class CommonGridTest {
         DataContextException error = assertThrows(DataContextException.class, () -> context(START, END, Set.of(0), TimeFrame.D));
 
         assertTrue(error.getMessage().contains("PARIS D"));
+    }
+
+    // 1 date manquante sur 20 : le seuil de 5 % est respecté, mais c'est la bougie du vendredi 03/03.
+    @Test
+    @DisplayName("Une dernière date manquante lève une erreur qui donne la date attendue et la dernière reçue, même sous 5 %")
+    void shouldRejectMissingLastDate() {
+        DataContextException error = assertThrows(DataContextException.class, () -> context(START, END, Set.of(19), TimeFrame.D));
+
+        assertEquals("Instruments not loaded: PARIS [PARIS D: last candle missing, expected 2023-03-03T00:00Z, last received 2023-03-02T00:00Z]", error.getMessage());
+        assertInstanceOf(NotLastDataException.class, error.getCause());
     }
 
     // En hiver, Tokyo va de 0 h à 8 h UTC et Londres de 9 h à 17 h UTC.
