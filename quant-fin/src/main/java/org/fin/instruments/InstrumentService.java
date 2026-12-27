@@ -37,6 +37,18 @@ public class InstrumentService {
     }
 
     /**
+     * Recherche par secteur dans tous les pays d'une zone.
+     */
+    public static List<Instrument> findByFieldAndZone(Field field, Zone zone) {
+        Objects.requireNonNull(field, "Field cannot be null");
+        Objects.requireNonNull(zone, "Zone cannot be null");
+        return Arrays.stream(Stock.values())
+                .filter(stock -> stock.getField() == field && stock.getCountry().getZone() == zone)
+                .map(stock -> (Instrument) stock)
+                .toList();
+    }
+
+    /**
      * Toutes les paires distinctes {i, j} des instruments, sans doublon ni paire (a, a).
      * Ordre déterministe : instruments triés par ticker, le premier de chaque paire a le plus petit ticker.
      * Sans ce tri, l'ordre d'un HashSet d'enums (hashCode d'identité) peut changer d'une exécution à l'autre.
