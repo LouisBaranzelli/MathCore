@@ -58,6 +58,9 @@ public class DataContainerFactory {
 
     /**
      * Charge {@code instrument} entre {@code start} et {@code end} et pose ses séries sur les grilles fournies.
+     * <p>
+     * Les loaders sont interrogés jusqu'à la dernière bougie utile à la grille, pas jusqu'à {@code end} : avant l'ouverture,
+     * la bougie {@code D} du jour n'existe pas encore, et l'exiger ferait échouer le chargement.
      *
      * @param timeGrids grille de chaque unité de temps, en dates communes (voir {@link CandleTimestamps})
      * @throws IncompleteDataException si plus de {@code maxCompletedShare} des dates d'une grille manquent, ou si
@@ -73,7 +76,11 @@ public class DataContainerFactory {
             TimeGrid grid = timeGrids.get(timeFrame);
             TimeFrameAligner aligner = AlignerService.get(instrument);
             long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
-            long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
+            TimeGrid instrumentGrid = AlignerService.getExpectedGrid(instrument, timeFrame, start, end);
+            // -1 : la grille se termine avant la première bougie attendue de l'instrument.
+            int lastIndex = instrumentGrid.floorIndex(grid.getTimeStamp(grid.size() - 1));
+            long lastDate = instrumentGrid.getTimeStamp(Math.max(0, lastIndex));
+            long roundEnd = CandleTimestamps.toLocalTimestamp(lastDate, timeFrame, zoneId);
 
             // Les loaders travaillent en heure locale ; la conversion en dates communes se fait ici, une seule fois.
             ZoneId gridZone = CandleTimestamps.readingZone(timeFrame, zoneId);
@@ -94,7 +101,7 @@ public class DataContainerFactory {
                 volumes[i] = new RawObservation(dateTime, candles.get(i).volume(), gridZone);
             }
             checkCompletedShare(instrument, timeFrame, closes, grid);
-            checkLastDate(instrument, timeFrame, closes, grid, AlignerService.getExpectedGrid(instrument, timeFrame, start, end));
+            checkLastDate(instrument, timeFrame, closes, lastIndex, lastDate);
             TimeSeriesAligner seriesAligner = new TimeSeriesAligner(imputationStrategy);
 
             try {
@@ -133,14 +140,13 @@ public class DataContainerFactory {
      * La dernière bougie de l'instrument n'est jamais complétée : ce serait présenter un ancien prix comme le prix actuel.
      * En union, la grille peut finir quand la bourse de l'instrument est fermée : on attend alors sa propre dernière date.
      *
-     * @param instrumentGrid dates théoriques du seul instrument
+     * @param lastIndex index de {@code expected} dans les dates théoriques du seul instrument, -1 si aucune n'est attendue
+     * @param expected  date commune de la dernière bougie attendue
      */
-    private static void checkLastDate(Instrument instrument, TimeFrame timeFrame, Observation[] observations, TimeGrid grid, TimeGrid instrumentGrid) throws NotLastDataException {
-        int lastIndex = instrumentGrid.floorIndex(grid.getTimeStamp(grid.size() - 1));
+    private static void checkLastDate(Instrument instrument, TimeFrame timeFrame, Observation[] observations, int lastIndex, long expected) throws NotLastDataException {
         if (lastIndex < 0) {
             return; // l'instrument n'a encore aucune bougie attendue
         }
-        long expected = instrumentGrid.getTimeStamp(lastIndex);
         if (Arrays.stream(observations).anyMatch(observation -> observation.getDateTime() == expected)) {
             return;
         }

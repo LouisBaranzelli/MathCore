@@ -39,6 +39,13 @@ class CandleTimestampsTest {
         assertEquals(utcMidnight(day), CandleTimestamps.toCommonTimestamp(localMidnight(day, zone), TimeFrame.D, ZoneId.of(zone)));
     }
 
+    @ParameterizedTest(name = "{0} à {1}")
+    @CsvSource({"2026-12-22, Europe/Paris", "2026-12-22, America/New_York", "2026-03-29, Europe/Paris", "2026-03-08, America/New_York"})
+    @DisplayName("Une date commune journalière redevient minuit, heure locale")
+    void shouldMapUtcMidnightBackToLocalMidnight(LocalDate day, String zone) {
+        assertEquals(localMidnight(day, zone), CandleTimestamps.toLocalTimestamp(utcMidnight(day), TimeFrame.D, ZoneId.of(zone)));
+    }
+
     @Test
     @DisplayName("Une bougie hebdomadaire garde la date de son vendredi")
     void shouldMapWeeklyCandleToUtcMidnightOfLocalDate() {
