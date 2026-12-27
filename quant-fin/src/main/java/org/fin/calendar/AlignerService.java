@@ -1,5 +1,7 @@
 package org.fin.calendar;
 
+import org.fin.instruments.Country;
+import org.fin.instruments.GeographicInstrument;
 import org.fin.instruments.Instrument;
 import org.series.TimeTools;
 import org.series.timegrid.IrregularTimeGrid;
@@ -10,19 +12,39 @@ import org.series.timeserie.TimeFrame;
 
 import java.time.DayOfWeek;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 public class AlignerService {
 
-    public static TimeFrameAligner get(){
-        return new StandardFinancialBusinessDayAligner(DayOfWeek.FRIDAY);
+    /** Aligneur qui suit les jours de fermeture de la bourse de {@code instrument}. */
+    public static TimeFrameAligner get(Instrument instrument){
+        return new StandardFinancialBusinessDayAligner(DayOfWeek.FRIDAY, holidaysOf(instrument));
+    }
+
+    /** Un instrument sans pays garde les fériés fixes communs. */
+    private static Predicate<ZonedDateTime> holidaysOf(Instrument instrument){
+        return instrument instanceof GeographicInstrument geographic
+                ? holidaysOf(geographic.getCountry())
+                : TradingBusinessDayUtil::isFixedHoliday;
+    }
+
+    /** Sans cas par défaut : ajouter un pays oblige à choisir son calendrier. */
+    static Predicate<ZonedDateTime> holidaysOf(Country country){
+        return switch (country) {
+            case US -> UsMarketHolidays::isHoliday;
+            case CA -> CanadaMarketHolidays::isHoliday;
+            case GB -> UkMarketHolidays::isHoliday;
+            case NL -> NetherlandsMarketHolidays::isHoliday;
+            case FR, DE, IT, ES, BE, CH -> EuropeanMarketHolidays::isHoliday;
+        };
     }
 
     public static Predicate<Long> getValidDatePredicateBasedOnAligner(Instrument instrument, TimeFrame timeFrame){
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner timeFrameAligner = AlignerService.get();
+        TimeFrameAligner timeFrameAligner = AlignerService.get(instrument);
         return (Long date) -> Objects.equals(
                 TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrameAligner.alignFloor(TimeTools.fromLongToZonedDateTime(date, zoneId), timeFrame)
         );
@@ -35,7 +57,7 @@ public class AlignerService {
      */
     public static TimeGrid getExpectedGrid(Instrument instrument, TimeFrame timeFrame, long start, long end){
         ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
-        TimeFrameAligner aligner = AlignerService.get();
+        TimeFrameAligner aligner = AlignerService.get(instrument);
         long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
         long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
         TimeGrid local = TimeGridFactory.create(roundStart, roundEnd, getValidDatePredicateBasedOnAligner(instrument, timeFrame), timeFrame, zoneId);

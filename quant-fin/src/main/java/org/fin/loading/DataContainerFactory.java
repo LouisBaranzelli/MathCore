@@ -70,7 +70,7 @@ public class DataContainerFactory {
 
             ZoneId zoneId = instrument.getZoneIdEnum().getZoneId();
             TimeGrid grid = timeGrids.get(timeFrame);
-            TimeFrameAligner aligner = AlignerService.get();
+            TimeFrameAligner aligner = AlignerService.get(instrument);
             long roundStart = TimeTools.fromZonedDateTimeToLong(aligner.alignCeil(TimeTools.fromLongToZonedDateTime(start, zoneId), timeFrame));
             long roundEnd = TimeTools.fromZonedDateTimeToLong(aligner.alignFloor(TimeTools.fromLongToZonedDateTime(end, zoneId), timeFrame));
 
