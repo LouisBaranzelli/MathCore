@@ -159,6 +159,31 @@ class YahooFullDataContextTest {
                 CommonGridMode.INTERSECTION, 0.05, List.of(TimeFrame.HR), Stock.TTE, Stock.AAPL));
     }
 
+    // Paris (9 h à 17 h 30) et Londres (8 h à 16 h 30) sont ouverts aux mêmes instants : aucune heure à compléter.
+    @Test
+    @DisplayName("En HR et en union, Paris et Londres ont les mêmes 9 bougies sur une journée")
+    void shouldAddNoHourBetweenParisAndLondon() throws DataContextException {
+        FullDataContext context = load("2026-12-17T00:00:00", "2026-12-17T22:00:00", CommonGridMode.UNION, 0.0,
+                List.of(TimeFrame.HR), Stock.TTE, Stock.HSBA);
+
+        List<String> expected = List.of(
+                "2026-12-17T08:00Z", "2026-12-17T09:00Z", "2026-12-17T10:00Z", "2026-12-17T11:00Z", "2026-12-17T12:00Z",
+                "2026-12-17T13:00Z", "2026-12-17T14:00Z", "2026-12-17T15:00Z", "2026-12-17T16:00Z");
+        assertEquals(expected, dates(context, Stock.TTE, TimeFrame.HR));
+        assertEquals(expected, dates(context, Stock.HSBA, TimeFrame.HR));
+    }
+
+    // L'union commence à l'ouverture de New York : ses 7 heures (14 h 30 à 20 h 30) et les 2 dernières de Paris (15 h et 16 h).
+    @Test
+    @DisplayName("En HR et en union, Paris et New York sont refusés même avec un seuil de 10 %")
+    void shouldRefuseParisAndNewYorkHoursInUnion() {
+        DataContextException error = assertThrows(DataContextException.class, () -> load("2026-12-17T00:00:00", "2026-12-17T22:00:00",
+                CommonGridMode.UNION, 0.10, List.of(TimeFrame.HR), Stock.TTE, Stock.AAPL));
+
+        assertTrue(error.getMessage().contains("TTE.PA HR: 7 of 9 dates missing"), error.getMessage());
+        assertTrue(error.getMessage().contains("AAPL HR: 2 of 9 dates missing"), error.getMessage());
+    }
+
     private FullDataContext load(String start, String end, CommonGridMode mode, double maxCompletedShare, List<TimeFrame> timeFrames,
                                  Instrument... instruments) throws DataContextException {
         CsvInstrumentDataBase csv = new CsvInstrumentDataBase(csvDirectory);

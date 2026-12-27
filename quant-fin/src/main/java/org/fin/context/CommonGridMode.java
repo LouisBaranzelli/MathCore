@@ -18,10 +18,10 @@ public enum CommonGridMode {
     },
 
     /**
-     * Toutes les dates où au moins un instrument cote. Prévu pour des pays du même fuseau : les dates où un instrument ne
-     * cote pas sont complétées par l'imputation et comptent dans le seuil de {@link FullDataContext}. Avec des fuseaux
-     * différents, ce seuil est vite dépassé en intraday (Paris et Londres : 1 heure sur 10 chacun) ; l'appelant peut le
-     * relever en connaissance de cause.
+     * Toutes les dates où au moins un instrument cote. Prévu pour des bourses ouvertes aux mêmes instants, comme Paris et
+     * Londres : les dates où un instrument ne cote pas sont complétées par l'imputation et comptent dans le seuil de
+     * {@link FullDataContext}. Avec des horaires décalés, ce seuil est vite dépassé en intraday (Paris et New York en
+     * {@code HR} : aucune date commune) ; l'appelant peut le relever en connaissance de cause.
      * <p>
      * La grille commence quand chaque instrument a eu sa première date : avant, il n'a aucun prix à reprendre.
      */
