@@ -1,9 +1,12 @@
 package org.fin.strategies;
 
+import org.fin.instruments.Instrument;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Position ouverte sur une relation, avec ses jambes exécutées et la calibration figée au screen.
@@ -41,5 +44,19 @@ public record OpenPosition<C extends Calibration>(String id,
                     direction, expectedSides, actualSides);
             throw new IllegalArgumentException("legs do not match calibration.legs(direction)");
         }
+    }
+
+    /**
+     * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : poids × prix d'entrée, rapporté à la somme
+     * sur les jambes. Une paire se répartit donc selon P(dependent) et |β|·P(hedge). Les poids viennent de
+     * {@code calibration}, pas des quantités exécutées, et portent la conversion entre devises : β est estimé sur les
+     * prix cotés, donc |β|·P(hedge) est dans l'unité de P(dependent).
+     *
+     * @param leg jambe de cette position
+     */
+    public double entryShare(FilledLeg leg) {
+        Map<Instrument, Double> weights = calibration.legs(direction).stream().collect(Collectors.toMap(Leg::instrument, Leg::weight));
+        double total = legs.stream().mapToDouble(other -> weights.get(other.instrument()) * other.entry().close()).sum();
+        return weights.get(leg.instrument()) * leg.entry().close() / total;
     }
 }
