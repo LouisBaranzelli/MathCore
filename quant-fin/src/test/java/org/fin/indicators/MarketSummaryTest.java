@@ -48,19 +48,17 @@ class MarketSummaryTest {
 
     /**
      * Séances des 20, 23, 24 et 27 décembre 2024 : 3 rendements en 7 jours, soit 3 × 365,25 / 7 ≈ 156,5 par an.
-     * TotalEnergies : +10, −10, +10 % : moyenne 10/3, variance 400/3, Sharpe 0,2887 × √156,5 ≈ 3,612. BNP est constante.
-     * Marché : +5, −5, +5 %, soit 1,05 × 0,95 × 1,05 = 1,047375 et une variance quatre fois plus faible.
+     * TotalEnergies fait +10, −10, +10 % et BNP est constante. Marché : +5, −5, +5 %, soit 1,05 × 0,95 × 1,05 = 1,047375,
+     * moyenne 5/3, variance 100/3, Sharpe 0,2887 × √156,5 ≈ 3,612.
      */
     @Test
-    @DisplayName("Logge une ligne par instrument, puis le marché équipondré")
-    void shouldLogInstrumentsThenMarket() {
+    @DisplayName("Logge une seule ligne, pour la moyenne des instruments")
+    void shouldLogMarketOnly() {
         DataContext context = context(new double[]{100, 110, 99, 108.9}, new double[]{50, 50, 50, 50});
 
         MarketSummary.logSummary(List.of(Stock.TTE, Stock.BNP), context);
 
         assertEquals(List.of(
-                "[MARKET SUMMARY] instrumentSummary ticker=" + Stock.TTE.getTicker() + " timeFrame=D growthPct=+8.90 variancePct2=133.3333 sharpeAnnualized=3.612",
-                "[MARKET SUMMARY] instrumentSummary ticker=" + Stock.BNP.getTicker() + " timeFrame=D growthPct=+0.00 variancePct2=0.0000 sharpeAnnualized=NaN",
                 "[MARKET SUMMARY] marketSummary instruments=2 timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z candles=4 growthPct=+4.74 variancePct2=33.3333 sharpeAnnualized=3.612"),
                 collector.messages);
     }
@@ -86,19 +84,19 @@ class MarketSummaryTest {
 
         MarketSummary.logSummary(List.of(Stock.TTE), new SliceDataContext(start, SyntheticContexts.END, full));
 
-        assertEquals("[MARKET SUMMARY] instrumentSummary ticker=" + Stock.TTE.getTicker() + " timeFrame=D growthPct=+8.90 variancePct2=133.3333 sharpeAnnualized=3.612",
+        assertEquals("[MARKET SUMMARY] marketSummary instruments=1 timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z candles=4 growthPct=+8.90 variancePct2=133.3333 sharpeAnnualized=3.612",
                 collector.messages.getFirst());
     }
 
     @Test
     @DisplayName("Un marché en baisse donne une croissance et un Sharpe négatifs")
     void shouldLogNegativeSharpe() {
-        // −10, +10, −10 % : opposé du premier test.
+        // −10, +10, −10 %
         DataContext context = context(new double[]{100, 90, 99, 89.1}, new double[]{50, 50, 50, 50});
 
         MarketSummary.logSummary(List.of(Stock.TTE), context);
 
-        assertEquals("[MARKET SUMMARY] instrumentSummary ticker=" + Stock.TTE.getTicker() + " timeFrame=D growthPct=-10.90 variancePct2=133.3333 sharpeAnnualized=-3.612",
+        assertEquals("[MARKET SUMMARY] marketSummary instruments=1 timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z candles=4 growthPct=-10.90 variancePct2=133.3333 sharpeAnnualized=-3.612",
                 collector.messages.getFirst());
     }
 
