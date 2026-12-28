@@ -11,8 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.statistics.descriptive.DescriptiveStatistics;
 
-import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -28,7 +28,6 @@ public final class MarketSummary {
 
     /** Deux rendements, le minimum pour une variance d'échantillon. */
     private static final int MIN_CANDLES = 3;
-    private static final double SECONDS_PER_YEAR = Duration.ofDays(1).toSeconds() * 365.25;
 
     private MarketSummary() {
     }
@@ -38,8 +37,8 @@ public final class MarketSummary {
      * <ul>
      * <li>croissance (%) : rendements du marché composés sur la période ;</li>
      * <li>variance d'échantillon des rendements du marché par bougie (%²) ;</li>
-     * <li>ratio de Sharpe annualisé, taux sans risque nul : moyenne / écart-type × √(bougies par an), le nombre de
-     * bougies par an étant mesuré sur la période. NaN à variance nulle, peu parlant sur une période courte.</li>
+     * <li>ratio de Sharpe annualisé, voir {@link AnnualizedSharpe}. NaN à variance nulle, peu parlant sur une période
+     * courte.</li>
      * </ul>
      * C'est le portefeuille équipondré des instruments, rééquilibré à chaque bougie. Les devises ne sont pas converties.
      *
@@ -65,19 +64,19 @@ public final class MarketSummary {
         }
         long first = grid.getTimeStamp(0);
         long last = grid.getTimeStamp(grid.size() - 1);
-        double candlesPerYear = (grid.size() - 1) * SECONDS_PER_YEAR / (last - first);
-
-        Vector returnsPct = marketReturns(instruments, context, timeFrame).multiply(100);
+        Vector returnsPct = returns(instruments, context, timeFrame).multiply(100);
         double variance = DescriptiveStatistics.variance(returnsPct);
-        double sharpe = variance == 0 ? Double.NaN
-                : DescriptiveStatistics.mean(returnsPct) / Math.sqrt(variance) * Math.sqrt(candlesPerYear);
+        double sharpe = AnnualizedSharpe.of(returnsPct, grid);
         log.info("{} marketSummary instruments={} timeFrame={} firstCandle={} lastCandle={} candles={} growthPct={} variancePct2={} sharpeAnnualized={}", LOG_TAG,
                 instruments.size(), timeFrame, Instant.ofEpochSecond(first), Instant.ofEpochSecond(last), grid.size(),
                 format("%+.2f", growthPct(returnsPct)), format("%.4f", variance), format("%.3f", sharpe));
     }
 
-    /** Moyenne, à chaque bougie, des rendements simples des instruments entre clôtures successives, en fraction. */
-    private static Vector marketReturns(List<? extends Instrument> instruments, DataContext context, TimeFrame timeFrame) {
+    /**
+     * Rendements du marché : moyenne, à chaque bougie, des rendements simples des instruments entre clôtures
+     * successives, en fraction. L'élément i est le rendement de la bougie i à la bougie i + 1 du contexte.
+     */
+    public static Vector returns(Collection<? extends Instrument> instruments, DataContext context, TimeFrame timeFrame) {
         double[] returns = new double[context.getSize(timeFrame) - 1];
         for (Instrument instrument : instruments) {
             CandleTimeSerie serie = context.getCandleTimeSerie(instrument, timeFrame);

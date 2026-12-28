@@ -81,6 +81,11 @@ public class Backtest<T extends Calibration> {
         return new SliceDataContext(start, end, fullDataContext);
     }
 
+    /** Contexte complet, historique chargé avant start compris : il contient la bougie d'entrée d'un deal ouvert dès start. */
+    public DataContext getFullContext() {
+        return fullDataContext;
+    }
+
     public StrategyBook<T> execute(Strategy<T> strategy) {
         String strategyId = strategy.getClass().getSimpleName();
         StrategyBook<T> strategyBook = new StrategyBook<>();

@@ -1,0 +1,210 @@
+package org.fin.backtest;
+
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
+import org.fin.candles.Candle;
+import org.fin.context.DataContext;
+import org.fin.context.SyntheticContexts;
+import org.fin.instruments.Instrument;
+import org.fin.instruments.Stock;
+import org.fin.strategies.ClosePosition;
+import org.fin.strategies.ExitReason;
+import org.fin.strategies.FilledLeg;
+import org.fin.strategies.OpenPosition;
+import org.fin.strategies.Side;
+import org.fin.strategies.StrategyBook;
+import org.fin.strategies.pairs.PairTradingCalibration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.math.vector.ArrayVector;
+import org.series.timeserie.TimeFrame;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Tests de {@link StrategyPerformance} sur les messages loggés. Séances des 19, 20, 23, 24 et 27 décembre 2024, mesure à
+ * partir du 20 : la clôture du 19 est le premier prix et il y a quatre gains.
+ */
+@DisplayName("Performance de la stratégie dans le temps")
+class StrategyPerformanceTest {
+
+    private static final double[] TTE = {100, 110, 105, 105, 115};
+    private static final double[] BNP = {50, 50, 50, 45, 50};
+    private static final long START = day(20);
+
+    private final Logger logger = (Logger) LogManager.getLogger(StrategyPerformance.class);
+    private final MessageCollector collector = new MessageCollector();
+    private final StrategyBook<PairTradingCalibration> book = new StrategyBook<>();
+    private Level initialLevel;
+
+    @BeforeEach
+    void setUp() {
+        initialLevel = logger.getLevel();
+        collector.start();
+        logger.addAppender(collector);
+        logger.setLevel(Level.INFO);
+    }
+
+    @AfterEach
+    void tearDown() {
+        logger.removeAppender(collector);
+        logger.setLevel(initialLevel);
+    }
+
+    /**
+     * 10 TotalEnergies du 19 au 23 : +100, −50. 20 BNP depuis le 20, encore ouvertes : 0, −100, +100.
+     * Total : +100, −50, −100, +100. Moyenne 12,5, variance 10 625, 4 gains en 8 jours soit 182,625 par an :
+     * Sharpe 0,12127 × 13,514 ≈ 1,639. Cumul 100, 50, −50, 50 : perte maximale 150. Deals ouverts : 1, 2, 1, 1,
+     * donc un capital de 2 × 1 000 : croissance 50 / 2 000 et perte maximale 150 / 2 000.
+     * Rendements du marché : +5, −2,27, −5, +10,32 %, de corrélation 0,950 avec les gains.
+     */
+    @Test
+    @DisplayName("Additionne chaque jour les deals clôturés et encore ouverts")
+    void shouldSumDealsPerCandle() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 23, 105, 50);
+        open(Stock.BNP, Stock.AAPL, 0, Side.LONG, 20, 50, 0);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0);
+
+        assertEquals(List.of(
+                "[STRATEGY PERFORMANCE] strategySummary timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z closedDeals=1 openDeals=1 amountPerDeal=1000.00 costRatePct=0.000 totalGain=+50.00 totalCosts=0.00 sharpeAnnualized=1.639 maxDrawdown=150.00 marketCorrelation=0.950",
+                "[STRATEGY PERFORMANCE] exposure meanOpenDeals=1.3 maxOpenDeals=2 capital=2000.00 growthPct=+2.50 maxDrawdownPct=7.50"), collector.messages);
+    }
+
+    /** Entrées de 1 000 et 1 000, sortie de 1 050 : frais 1 + 1 + 1,05. Le deal ouvert ne paie pas de sortie. */
+    @Test
+    @DisplayName("Déduit les frais de chaque ordre exécuté")
+    void shouldDeductCosts() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 23, 105, 50);
+        open(Stock.BNP, Stock.AAPL, 0, Side.LONG, 20, 50, 0);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
+
+        assertTrue(summary().contains("costRatePct=0.100 totalGain=+46.95 totalCosts=3.05 "), summary());
+    }
+
+    /**
+     * Valeurs d'entrée 1 × 100 et 4 × 50 : 333,33 sur TotalEnergies, 666,67 sur BNP, soit 3,333 et 13,333 actions.
+     * LONG : 3,333 × 5 − 13,333 × (−5) = +83,33 au 24 décembre.
+     */
+    @ParameterizedTest(name = "beta={0} {1} : {2}")
+    @CsvSource({"4, LONG, +83.33", "4, SHORT, -83.33", "-4, LONG, -50.00"})
+    @DisplayName("Répartit le montant entre les jambes selon beta et le prix d'entrée")
+    void shouldSplitAmountByBeta(double beta, Side direction, String expectedGain) {
+        close(open(Stock.TTE, Stock.BNP, beta, direction, 19, 100, 50), 24, 105, 45);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0);
+
+        assertTrue(summary().contains("totalGain=" + expectedGain + " "), summary());
+    }
+
+    @Test
+    @DisplayName("Sans deal, le gain est nul et le Sharpe n'est pas défini")
+    void shouldLogEmptyBook() {
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
+
+        assertTrue(summary().contains("totalGain=+0.00 totalCosts=0.00 sharpeAnnualized=NaN maxDrawdown=0.00 marketCorrelation=NaN"), summary());
+        assertEquals("[STRATEGY PERFORMANCE] exposure meanOpenDeals=0.0 maxOpenDeals=0 capital=0.00 growthPct=NaN maxDrawdownPct=NaN", collector.messages.getLast());
+    }
+
+    /** Le 21 est un samedi, le 18 précède le contexte, le 19 précède une mesure commencée le 23. */
+    @ParameterizedTest(name = "entrée le {0}, mesure à partir du {1}")
+    @CsvSource({"21, 20", "18, 20", "19, 23"})
+    @DisplayName("Refuse un deal dont la bougie d'entrée manque dans la période")
+    void shouldRejectMissingEntryCandle(int entryDay, int startDay) {
+        open(Stock.TTE, Stock.BNP, 0, Side.LONG, entryDay, 100, 50);
+
+        assertThrows(IllegalArgumentException.class, () -> StrategyPerformance.logSummary(book, context(), day(startDay), 1000, 0));
+    }
+
+    @Test
+    @DisplayName("Refuse un deal dont la bougie de sortie manque dans le contexte")
+    void shouldRejectMissingExitCandle() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 22, 105, 50);
+
+        assertThrows(IllegalArgumentException.class, () -> StrategyPerformance.logSummary(book, context(), START, 1000, 0));
+    }
+
+    @ParameterizedTest(name = "montant={0} frais={1}")
+    @CsvSource({"0, 0", "-1, 0", "NaN, 0", "Infinity, 0", "1000, -0.001", "1000, NaN", "1000, Infinity"})
+    @DisplayName("Refuse un montant ou des frais invalides")
+    void shouldRejectInvalidAmounts(double amount, double costRate) {
+        assertThrows(IllegalArgumentException.class, () -> StrategyPerformance.logSummary(book, context(), START, amount, costRate));
+    }
+
+    @Test
+    @DisplayName("Avec un seul gain, avertit sans rien calculer")
+    void shouldWarnWhenTooShort() {
+        StrategyPerformance.logSummary(book, context(), day(27), 1000, 0);
+
+        assertEquals(List.of("[STRATEGY PERFORMANCE] notEnoughCandles timeFrame=D gains=1 required=2"), collector.messages);
+    }
+
+    private String summary() {
+        return collector.messages.getFirst();
+    }
+
+    /** Ouvre dans le carnet, le {@code day} décembre ; beta nul : la seule jambe est {@code dependent}. */
+    private OpenPosition<PairTradingCalibration> open(Instrument dependent, Instrument hedge, double beta, Side direction, int day,
+                                                      double dependentPrice, double hedgePrice) {
+        PairTradingCalibration calibration = new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8);
+        Map<Instrument, Double> prices = Map.of(dependent, dependentPrice, hedge, hedgePrice);
+        // Quantité de 1 sur chaque jambe, comme dans le backtest : elle ne doit pas être utilisée.
+        List<FilledLeg> legs = calibration.legs(direction).stream()
+                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), 1.0, flat(leg.instrument(), day, prices.get(leg.instrument()))))
+                .toList();
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", direction, legs, day(day), calibration);
+        book.open(position);
+        return position;
+    }
+
+    private void close(OpenPosition<PairTradingCalibration> position, int day, double dependentPrice, double hedgePrice) {
+        Map<Instrument, Double> prices = Map.of(position.calibration().dependent(), dependentPrice, position.calibration().hedge(), hedgePrice);
+        Map<Instrument, Candle> exits = position.legs().stream().map(FilledLeg::instrument)
+                .collect(Collectors.toMap(instrument -> instrument, instrument -> flat(instrument, day, prices.get(instrument))));
+        book.close(new ClosePosition<>(position, exits, day(day), ExitReason.SELL_PRESSURE));
+    }
+
+    private static DataContext context() {
+        return SyntheticContexts.of(Map.of(Stock.TTE, new ArrayVector(TTE), Stock.BNP, new ArrayVector(BNP)));
+    }
+
+    private static long day(int dayOfDecember) {
+        return Instant.parse("2024-12-" + dayOfDecember + "T00:00:00Z").getEpochSecond();
+    }
+
+    private static Candle flat(Instrument instrument, int day, double price) {
+        return Candle.ofPrice(instrument, day(day), price, price, price, price, 0);
+    }
+
+    /** Garde en mémoire les messages loggés. */
+    private static final class MessageCollector extends AbstractAppender {
+
+        private final List<String> messages = new ArrayList<>();
+
+        private MessageCollector() {
+            super("collector", null, null, true, Property.EMPTY_ARRAY);
+        }
+
+        @Override
+        public void append(LogEvent event) {
+            messages.add(event.getMessage().getFormattedMessage());
+        }
+    }
+}
