@@ -11,7 +11,8 @@ import java.util.Objects;
  * Jambe d'une relation à trader, avant dimensionnement : instrument, sens et poids relatif
  * (ex. paire : 1 sur dependent, |β| sur hedge). Le composant de dimensionnement en déduit les quantités.
  *
- * @param weight quantité relative, &gt; 0 et finie
+ * @param weight nombre d'actions relatif, &gt; 0 et fini, pas un montant : β = 2 signifie 2 actions hedge pour 1 action
+ *               dependent (à devise égale). Le montant d'une jambe est poids × prix, voir {@link OpenPosition#entryShare}
  */
 public record Leg(Instrument instrument, Side side, double weight) {
 

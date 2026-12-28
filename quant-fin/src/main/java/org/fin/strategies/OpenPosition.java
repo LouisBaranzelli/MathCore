@@ -48,7 +48,8 @@ public record OpenPosition<C extends Calibration>(String id,
 
     /**
      * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : poids × prix d'entrée, rapporté à la somme
-     * sur les jambes. Une paire se répartit donc selon P(dependent) et |β|·P(hedge). Les poids viennent de
+     * sur les jambes. Le poids est un nombre d'actions, pas un montant (voir {@link Leg}) : le prix le convertit en
+     * argent investi. Une paire se répartit donc selon P(dependent) et |β|·P(hedge). Les poids viennent de
      * {@code calibration}, pas des quantités exécutées, et portent la conversion entre devises : β est estimé sur les
      * prix cotés, donc |β|·P(hedge) est dans l'unité de P(dependent).
      *
