@@ -3,6 +3,7 @@ package org.data;
 import org.data.csv.CsvInstrumentDataBase;
 import org.data.yahoofinance.YahooFinanceLoader;
 import org.fin.backtest.Backtest;
+import org.fin.backtest.DealPerformance;
 import org.fin.context.DataContextException;
 import org.fin.instruments.Field;
 import org.fin.instruments.Instrument;
@@ -64,5 +65,6 @@ public class MainBacktest {
 
         log.info("{} backtestCompleted closedPositions={} openPositions={}", LOG_TAG,
                 book.getClosePositions().size(), book.getOpenPositions().size());
+        DealPerformance.logSummary(book.getClosePositions());
     }
 }

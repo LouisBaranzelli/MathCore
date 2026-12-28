@@ -88,6 +88,20 @@ class ClosePositionTest {
         assertEquals(expected, closed.legReturn(leg), 1e-12);
     }
 
+    /** VIX acheté gagne 10 %, DXY vendu perd 5 % : +2,5 %, malgré des quantités et des prix différents. */
+    @Test
+    @DisplayName("Le gain du deal est la moyenne simple des gains des jambes")
+    void shouldAverageLegReturns() {
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", Side.LONG,
+                List.of(new FilledLeg(Indicator.VIX, Side.LONG, 1.0, flat(100)),
+                        new FilledLeg(Indicator.DXY, Side.SHORT, 2.0, flat(200))), ENTRY_TIME, POSITION.calibration());
+
+        ClosePosition<PairTradingCalibration> closed = new ClosePosition<>(position,
+                Map.of(Indicator.VIX, flat(110), Indicator.DXY, flat(210)), 200L, ExitReason.SELL_PRESSURE);
+
+        assertEquals(0.025, closed.dealReturn(), 1e-12);
+    }
+
     private static Candle flat(double price) {
         return Candle.ofPrice(Indicator.VIX, ENTRY_TIME, price, price, price, price, 0);
     }
