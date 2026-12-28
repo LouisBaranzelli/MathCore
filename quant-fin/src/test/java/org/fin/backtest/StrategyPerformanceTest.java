@@ -30,6 +30,7 @@ import org.series.timeserie.TimeFrame;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -112,6 +113,41 @@ class StrategyPerformanceTest {
         StrategyPerformance.logSummary(book, context(), START, 1000, 0);
 
         assertTrue(summary().contains("totalGain=" + expectedGain + " "), summary());
+    }
+
+    @ParameterizedTest(name = "beta={0} {1}")
+    @CsvSource({"4, LONG", "4, SHORT", "-4, LONG", "0, LONG"})
+    @DisplayName("Sans frais, le gain d'un deal est son dealReturn appliqué au montant investi")
+    void shouldMatchDealReturn(double beta, Side direction) {
+        close(open(Stock.TTE, Stock.BNP, beta, direction, 19, 100, 50), 24, 105, 45);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0);
+
+        String expected = String.format(Locale.ROOT, "totalGain=%+.2f ", 1000 * book.getClosePositions().getFirst().dealReturn());
+        assertTrue(summary().contains(expected), summary());
+    }
+
+    /** Sorti sur sa bougie d'entrée, le deal n'est jamais porté, mais ses deux ordres se paient. */
+    @Test
+    @DisplayName("Un deal sorti sur sa bougie d'entrée ne coûte que ses frais")
+    void shouldCountCostsOfDealNeverHeld() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 19, 100, 50);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
+
+        assertTrue(summary().contains("totalGain=-2.00 totalCosts=2.00 "), summary());
+        assertTrue(collector.messages.getLast().contains("maxOpenDeals=0 "), collector.messages.getLast());
+    }
+
+    @Test
+    @DisplayName("Refuse un deal dont les jambes ne sont pas entrées sur la même bougie")
+    void shouldRejectLegsOnDifferentCandles() {
+        PairTradingCalibration calibration = new PairTradingCalibration(Stock.TTE, Stock.BNP, TimeFrame.D, 0.0, 1.0, 1.0, 5.0, 0L, 0.8);
+        List<FilledLeg> legs = List.of(new FilledLeg(Stock.TTE, Side.LONG, 1.0, flat(Stock.TTE, 19, 100)),
+                new FilledLeg(Stock.BNP, Side.SHORT, 1.0, flat(Stock.BNP, 20, 50)));
+        book.open(new OpenPosition<>("p", "s", Side.LONG, legs, day(20), calibration));
+
+        assertThrows(IllegalArgumentException.class, () -> StrategyPerformance.logSummary(book, context(), START, 1000, 0));
     }
 
     @Test
