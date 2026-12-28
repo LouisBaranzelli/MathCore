@@ -170,8 +170,10 @@ public final class StrategyPerformance {
         totalCosts += cost;
     }
 
+    /** Nombre d'actions de {@code leg} : le montant du deal qui lui revient, divisé par le prix d'une action à l'entrée. */
     private double quantity(OpenPosition<?> position, FilledLeg leg) {
-        return amountPerDeal * position.entryShare(leg) / leg.entry().close();
+        double amountOnLeg = amountPerDeal * position.entryShare(leg);
+        return amountOnLeg / leg.entry().close();
     }
 
     private double close(FilledLeg leg, int i) {
