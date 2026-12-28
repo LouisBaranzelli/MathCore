@@ -124,18 +124,18 @@ public class Backtest<T extends Calibration> {
             }
             strategyRunner.execute(sliceDataContext);
         }
-        saveCharts(strategyBook);
+        saveCharts(strategy, strategyBook);
         return strategyBook;
     }
 
-    /** Un échec d'écriture est loggé sans interrompre : le résultat du backtest ne doit pas être perdu pour une image. */
-    private void saveCharts(StrategyBook<T> strategyBook) {
+    /** Un échec de tracé ou d'écriture est loggé sans interrompre : le résultat du backtest ne doit pas être perdu pour une image. */
+    private void saveCharts(Strategy<T> strategy, StrategyBook<T> strategyBook) {
         if (chartDirectory == null) {
             return;
         }
         try {
-            DealCharts.save(chartDirectory, strategyBook.getClosePositions(), fullDataContext, timeframe);
-        } catch (IOException e) {
+            DealCharts.save(chartDirectory, strategyBook.getClosePositions(), strategy, fullDataContext);
+        } catch (IOException | RuntimeException e) {
             log.error("{} chartsNotSaved directory={}", LOG_TAG, chartDirectory, e);
         }
     }

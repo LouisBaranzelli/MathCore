@@ -1,11 +1,13 @@
 package org.fin.strategies.pairs;
 
+import org.fin.chart.CandleChart;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.context.DataContext;
 import org.fin.context.DataContextSplitter;
 import org.fin.context.TemporalSplit;
 import org.fin.strategies.Candidate;
+import org.fin.strategies.ClosePosition;
 import org.fin.strategies.OpenPosition;
 import org.fin.strategies.Side;
 import org.fin.strategies.Strategy;
@@ -324,6 +326,12 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         log.debug("{} sellPressureCompleted dependent={} hedge={} z={} pressure={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, pressure);
         return pressure;
+    }
+
+    /** Les deux jambes sur la même échelle et le z-score du spread avec les seuils de cette instance, voir {@link PairChart}. */
+    @Override
+    public CandleChart getGraph(ClosePosition<PairTradingCalibration> deal, DataContext context) {
+        return PairChart.of(deal, context, entryZScore, pairValidity.zStop());
     }
 
     /** Signe du z à l'entrée : −1 pour LONG spread (entré sur z &lt; 0), +1 pour SHORT spread. */
