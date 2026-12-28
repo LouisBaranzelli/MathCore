@@ -1,12 +1,10 @@
 package org.fin.backtest;
 
 import org.fin.candles.Candle;
-import org.fin.candles.CandleTimeSerie;
 import org.fin.context.CandleTimeGrid;
 import org.fin.context.DataContext;
 import org.fin.indicators.AnnualizedSharpe;
 import org.fin.indicators.MarketSummary;
-import org.fin.instruments.Instrument;
 import org.fin.strategies.ClosePosition;
 import org.fin.strategies.FilledLeg;
 import org.fin.strategies.OpenPosition;
@@ -25,11 +23,8 @@ import org.statistics.dependence.Correlation;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 /**
  * Résume dans les logs la performance d'une stratégie dans le temps : les gains de tous les deals, clôturés ou encore
@@ -89,8 +84,9 @@ public final class StrategyPerformance {
      * {@link ClosePosition#dealReturn()}. Les quantités restent fixes jusqu'à la sortie ; la variation du taux de change
      * pendant le deal est ignorée.
      * <p>
-     * Les frais d'entrée comptent à la première bougie portée, ceux de sortie à la bougie de sortie. Un deal encore
-     * ouvert est valorisé à la dernière clôture, sans frais de sortie.
+     * Un deal est valorisé chaque jour à la clôture du contexte, y compris à l'entrée et à la sortie. Les frais d'entrée
+     * comptent à la première bougie portée, ceux de sortie à la bougie de sortie. Un deal encore ouvert est valorisé à
+     * la dernière clôture, sans frais de sortie.
      *
      * @param context       contexte d'une seule unité de temps, contenant les bougies d'entrée et de sortie des deals :
      *                      le contexte complet du backtest, car un deal ouvert dès {@code start} l'est au prix de la
@@ -119,65 +115,79 @@ public final class StrategyPerformance {
             log.warn("{} notEnoughCandles timeFrame={} gains={} required={}", LOG_TAG, timeFrames[0], performance.gains.length, MIN_GAINS);
             return;
         }
-        // Les positions encore ouvertes comptent aussi : sans elles, leurs pertes en cours disparaîtraient.
-        performance.measure(Stream.concat(
-                book.getClosePositions().stream().map(closed -> performance.deal(closed.position(), closed.exits())),
-                book.getOpenPositions().stream().map(position -> performance.deal(position, Map.of()))).toList());
+        performance.measure(book);
         performance.log(book);
     }
 
-    /** Remplit le tableau des gains : à chaque date, la somme des gains du jour des deals ouverts, moins les frais du jour. */
-    private void measure(List<Deal> deals) {
-        for (int i = base + 1; i < grid.size(); i++) {
-            int date = i;
-            List<Deal> open = deals.stream().filter(deal -> deal.isOpenAt(date)).toList();
-            double cost = deals.stream().mapToDouble(deal -> deal.costAt(date)).sum();
-            openDeals[i - base - 1] = open.size();
-            gains[i - base - 1] = open.stream().mapToDouble(deal -> deal.gainAt(date)).sum() - cost;
-            totalCosts += cost;
-        }
-    }
-
-    /** @param exits bougies de sortie par instrument, vide si la position est encore ouverte */
-    private Deal deal(OpenPosition<?> position, Map<Instrument, Candle> exits) {
-        int last = grid.size() - 1;
-        int entry = indexOf(position, position.legs().stream().map(FilledLeg::entry).toList());
-        int exit = exits.isEmpty() ? last : indexOf(position, exits.values());
-        List<DealLeg> legs = position.legs().stream().map(leg -> dealLeg(position, leg, exits.get(leg.instrument()))).toList();
-        double exitAmount = exits.isEmpty() ? 0 : legs.stream().mapToDouble(leg -> Math.abs(leg.signedQuantity()) * leg.exitPrice()).sum();
-        // Les bornes ramènent dans la période mesurée les frais d'un ordre passé sur sa première ou sa dernière bougie.
-        return new Deal(legs, entry, exit, Math.min(entry + 1, last), costRate * amountPerDeal,
-                Math.max(exit, base + 1), costRate * exitAmount);
-    }
-
-    /** @param exit bougie de sortie, null si la position est encore ouverte : la dernière clôture en tient lieu */
-    private DealLeg dealLeg(OpenPosition<?> position, FilledLeg leg, Candle exit) {
-        CandleTimeSerie serie = context.getCandleTimeSerie(leg.instrument(), timeFrame);
-        double entryPrice = leg.entry().close();
-        double quantity = amountPerDeal * position.entryShare(leg) / entryPrice;
-        return new DealLeg(serie, leg.side() == Side.LONG ? quantity : -quantity, entryPrice,
-                exit == null ? serie.getValue(grid.size() - 1) : exit.close());
-    }
-
     /**
-     * Index exact dans la grille des bougies d'un même ordre, une par jambe : une date absente est une erreur, jamais
-     * remplacée par une voisine.
+     * Remplit le tableau des gains, date par date. Les positions encore ouvertes comptent aussi : sans elles, leurs
+     * pertes en cours disparaîtraient.
      */
-    private int indexOf(OpenPosition<?> position, Collection<Candle> candles) {
-        long timestamp = candles.iterator().next().timestamp();
-        if (candles.stream().anyMatch(candle -> candle.timestamp() != timestamp)) {
-            log.error("{} invalidArgument reason=legsOnDifferentCandles position={} candles={}", LOG_TAG, position.id(), candles);
-            throw new IllegalArgumentException("the legs of position " + position.id() + " are not executed on the same candle");
+    private void measure(StrategyBook<?> book) {
+        for (ClosePosition<?> deal : book.getClosePositions()) {
+            checkCandles(deal.position(), deal.position().legs().stream().map(FilledLeg::entry).toList());
+            checkCandles(deal.position(), deal.exits().values());
         }
-        int index = grid.floorIndex(timestamp);
-        if (index < base || grid.getTimeStamp(index) != timestamp) {
-            Instant date = Instant.ofEpochSecond(timestamp);
-            log.error("{} invalidArgument reason=candleNotInPeriod position={} timeFrame={} candle={} firstCandle={}", LOG_TAG,
-                    position.id(), timeFrame, date, Instant.ofEpochSecond(grid.getTimeStamp(base)));
-            throw new IllegalArgumentException("the " + timeFrame + " candle " + date + " of position " + position.id()
-                    + " is missing from the measured period of the context");
+        for (OpenPosition<?> position : book.getOpenPositions()) {
+            checkCandles(position, position.legs().stream().map(FilledLeg::entry).toList());
         }
-        return index;
+        for (int i = base + 1; i < grid.size(); i++) {
+            for (ClosePosition<?> deal : book.getClosePositions()) {
+                long exit = deal.exits().values().iterator().next().timestamp();
+                if (grid.getTimeStamp(i) <= exit) {
+                    addDay(deal.position(), i);
+                }
+                if (grid.getTimeStamp(i) == exit) {
+                    addCost(deal.position(), i, i);
+                }
+            }
+            for (OpenPosition<?> position : book.getOpenPositions()) {
+                addDay(position, i);
+            }
+        }
+    }
+
+    /** Ajoute le gain de {@code position} entre les clôtures i − 1 et i, rien si elle n'est pas encore entrée à i − 1. */
+    private void addDay(OpenPosition<?> position, int i) {
+        long entry = position.legs().getFirst().entry().timestamp();
+        if (grid.getTimeStamp(i) <= entry) {
+            return;
+        }
+        openDeals[i - base - 1]++;
+        for (FilledLeg leg : position.legs()) {
+            double gain = quantity(position, leg) * (close(leg, i) - close(leg, i - 1));
+            gains[i - base - 1] += leg.side() == Side.LONG ? gain : -gain;
+        }
+        if (grid.getTimeStamp(i - 1) == entry) {
+            addCost(position, i - 1, i);
+        }
+    }
+
+    /** Frais des ordres passés sur toutes les jambes à la clôture {@code order}, comptés dans le gain de la bougie {@code i}. */
+    private void addCost(OpenPosition<?> position, int order, int i) {
+        double cost = costRate * position.legs().stream().mapToDouble(leg -> quantity(position, leg) * close(leg, order)).sum();
+        gains[i - base - 1] -= cost;
+        totalCosts += cost;
+    }
+
+    private double quantity(OpenPosition<?> position, FilledLeg leg) {
+        return amountPerDeal * position.entryShare(leg) / leg.entry().close();
+    }
+
+    private double close(FilledLeg leg, int i) {
+        return context.getCandleTimeSerie(leg.instrument(), timeFrame).getValue(i);
+    }
+
+    /** Vérifie que les bougies d'un même ordre, une par jambe, ont une seule date et que la période mesurée la contient. */
+    private void checkCandles(OpenPosition<?> position, Collection<Candle> candles) {
+        long date = candles.iterator().next().timestamp();
+        int index = grid.floorIndex(date);
+        if (index < base || grid.getTimeStamp(index) != date || candles.stream().anyMatch(candle -> candle.timestamp() != date)) {
+            log.error("{} invalidArgument reason=candleNotInPeriod position={} timeFrame={} candles={} firstCandle={}", LOG_TAG,
+                    position.id(), timeFrame, candles, Instant.ofEpochSecond(grid.getTimeStamp(base)));
+            throw new IllegalArgumentException("the legs of position " + position.id() + " must share one " + timeFrame
+                    + " candle of the measured period, but " + Instant.ofEpochSecond(date) + " is missing or differs between legs");
+        }
     }
 
     private void log(StrategyBook<?> book) {
@@ -211,40 +221,5 @@ public final class StrategyPerformance {
 
     private static String format(String pattern, double value) {
         return String.format(Locale.ROOT, pattern, value);
-    }
-
-    /**
-     * Deal placé sur la grille. {@code entry} et {@code exit} sont les index des bougies d'exécution, {@code exit} étant
-     * la dernière bougie si le deal est encore ouvert.
-     *
-     * @param entryCostIndex bougie où comptent les frais d'entrée
-     * @param exitCostIndex  bougie où comptent les frais de sortie
-     */
-    private record Deal(List<DealLeg> legs, int entry, int exit, int entryCostIndex, double entryCost, int exitCostIndex, double exitCost) {
-
-        /** Entré à la clôture de {@code entry}, le deal gagne ou perd à partir de la bougie suivante, sortie comprise. */
-        private boolean isOpenAt(int index) {
-            return entry < index && index <= exit;
-        }
-
-        /** Gain hors frais entre la clôture précédente et celle de {@code index}. */
-        private double gainAt(int index) {
-            return legs.stream().mapToDouble(leg -> leg.signedQuantity() * (priceAt(leg, index) - priceAt(leg, index - 1))).sum();
-        }
-
-        private double priceAt(DealLeg leg, int index) {
-            if (index == entry) {
-                return leg.entryPrice();
-            }
-            return index == exit ? leg.exitPrice() : leg.serie().getValue(index);
-        }
-
-        private double costAt(int index) {
-            return (index == entryCostIndex ? entryCost : 0) + (index == exitCostIndex ? exitCost : 0);
-        }
-    }
-
-    /** @param signedQuantity nombre d'actions, négatif si la jambe est vendue */
-    private record DealLeg(CandleTimeSerie serie, double signedQuantity, double entryPrice, double exitPrice) {
     }
 }

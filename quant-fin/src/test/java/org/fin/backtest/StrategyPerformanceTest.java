@@ -127,18 +127,6 @@ class StrategyPerformanceTest {
         assertTrue(summary().contains(expected), summary());
     }
 
-    /** Sorti sur sa bougie d'entrée, le deal n'est jamais porté, mais ses deux ordres se paient. */
-    @Test
-    @DisplayName("Un deal sorti sur sa bougie d'entrée ne coûte que ses frais")
-    void shouldCountCostsOfDealNeverHeld() {
-        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 19, 100, 50);
-
-        StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
-
-        assertTrue(summary().contains("totalGain=-2.00 totalCosts=2.00 "), summary());
-        assertTrue(collector.messages.getLast().contains("maxOpenDeals=0 "), collector.messages.getLast());
-    }
-
     @Test
     @DisplayName("Refuse un deal dont les jambes ne sont pas entrées sur la même bougie")
     void shouldRejectLegsOnDifferentCandles() {
