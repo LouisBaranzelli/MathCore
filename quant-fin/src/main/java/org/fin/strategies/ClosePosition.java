@@ -55,10 +55,11 @@ public record ClosePosition<C extends Calibration>(OpenPosition<C> position,
     }
 
     /**
-     * Gain du deal, en fraction (0,02 = +2 %) : moyenne simple des {@link #legReturn}, soit le même montant investi sur
-     * chaque jambe. Ne dépend ni des quantités ni des devises, mais n'est donc pas le P&amp;L des quantités exécutées.
+     * Gain du deal, en fraction du montant investi à l'entrée, toutes jambes comprises (0,02 = +2 %) : moyenne des
+     * {@link #legReturn} pondérée par {@link OpenPosition#entryShare}. Hors frais ; la variation du taux de change
+     * pendant le deal est ignorée.
      */
     public double dealReturn() {
-        return position.legs().stream().mapToDouble(this::legReturn).average().orElseThrow();
+        return position.legs().stream().mapToDouble(leg -> position.entryShare(leg) * legReturn(leg)).sum();
     }
 }
