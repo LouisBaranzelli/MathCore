@@ -5,6 +5,7 @@ import org.data.yahoofinance.YahooFinanceLoader;
 import org.fin.backtest.Backtest;
 import org.fin.backtest.DealPerformance;
 import org.fin.context.DataContextException;
+import org.fin.indicators.MarketSummary;
 import org.fin.instruments.Field;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
@@ -62,6 +63,7 @@ public class MainBacktest {
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
                 instruments, TIME_FRAME, CHART_DIRECTORY);
         StrategyBook<PairTradingCalibration> book = backtest.execute(strategy);
+        MarketSummary.logSummary(instruments, backtest.getTradingContext());
 
         log.info("{} backtestCompleted closedPositions={} openPositions={}", LOG_TAG,
                 book.getClosePositions().size(), book.getOpenPositions().size());

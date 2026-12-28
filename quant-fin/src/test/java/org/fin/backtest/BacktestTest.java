@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.imputation.LastObservationCarriedForwardStrategy;
+import org.series.timegrid.TimeGrid;
 import org.series.timeserie.TimeFrame;
 
 import java.io.IOException;
@@ -81,6 +82,16 @@ class BacktestTest {
         int size = strategy.screenSizes.getFirst();
         assertTrue(size >= Backtest.MIN_DATA, "size=" + size);
         assertTrue(size <= 2 * Backtest.MIN_DATA, "size=" + size);
+    }
+
+    @Test
+    @DisplayName("Le contexte de la période exclut l'historique chargé avant le début")
+    void shouldExposeTradingPeriodOnly() throws DataContextException {
+        TimeGrid grid = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).getTradingContext().getTimeGrid(TimeFrame.D).grid();
+
+        assertEquals(5, grid.size());
+        assertEquals(utc("2024-06-03"), grid.getTimeStamp(0));
+        assertEquals(utc("2024-06-07"), grid.getTimeStamp(4));
     }
 
     @Test
