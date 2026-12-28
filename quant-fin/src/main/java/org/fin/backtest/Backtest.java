@@ -76,6 +76,11 @@ public class Backtest<T extends Calibration> {
         return history.grid().getTimeStamp(last + 1 - MIN_DATA) - day;
     }
 
+    /** Contexte limité à la période du backtest, de start à end, sans l'historique chargé avant. */
+    public DataContext getTradingContext() {
+        return new SliceDataContext(start, end, fullDataContext);
+    }
+
     public StrategyBook<T> execute(Strategy<T> strategy) {
         String strategyId = strategy.getClass().getSimpleName();
         StrategyBook<T> strategyBook = new StrategyBook<>();
