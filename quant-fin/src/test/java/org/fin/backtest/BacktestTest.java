@@ -1,6 +1,7 @@
 package org.fin.backtest;
 
 import org.fin.candles.Candle;
+import org.fin.chart.CandleChart;
 import org.fin.context.DataContext;
 import org.fin.context.DataContextException;
 import org.fin.instruments.Instrument;
@@ -126,6 +127,21 @@ class BacktestTest {
         assertEquals(1, book.getClosePositions().size());
     }
 
+    @Test
+    @DisplayName("Une stratégie dont le graphique échoue ne perd pas le résultat")
+    void shouldKeepResultWhenStrategyGraphFails(@TempDir Path charts) throws DataContextException {
+        FakeStrategy strategy = new FakeStrategy() {
+            @Override
+            public CandleChart getGraph(ClosePosition<PairTradingCalibration> deal, DataContext context) {
+                throw new IllegalStateException("graph failure");
+            }
+        };
+
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, charts).execute(strategy);
+
+        assertEquals(1, book.getClosePositions().size());
+    }
+
     private static Backtest<PairTradingCalibration> backtest(String start, String end, Instrument other, TimeFrame timeFrame, Path charts) throws DataContextException {
         return new Backtest<>(utc(start), utc(end), new LastObservationCarriedForwardStrategy(1L, 0.0),
                 List.of(new WaveDataLoader()), List.of(Stock.TTE, other), timeFrame, charts);
@@ -158,7 +174,7 @@ class BacktestTest {
         }
     }
 
-    private static final class FakeStrategy implements Strategy<PairTradingCalibration> {
+    private static class FakeStrategy implements Strategy<PairTradingCalibration> {
 
         private final List<Long> screenTimes = new ArrayList<>();
         private final List<Integer> screenSizes = new ArrayList<>();

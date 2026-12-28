@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.math.vector.ArrayVector;
 import org.series.InvalidTimeSerieException;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
@@ -188,11 +189,69 @@ class CandleChartTest {
         assertThrows(IllegalArgumentException.class, () -> chart.save(directory.resolve("tte.png"), 0, 400));
     }
 
+    /** Seuil à 10, loin des valeurs 1 à 4 : sans extension de l'échelle, il serait hors du panneau. */
+    @Test
+    @DisplayName("Les courbes d'un panneau partagent une échelle qui va jusqu'aux niveaux")
+    void shouldDrawLinesOnSharedScaleIncludingLevels() {
+        CandleTimeSerie serie = daily(Stock.TTE, DAYS);
+
+        CandleChart chart = new CandleChart("Paire").addLines("z", List.of(line(serie, 1, 2, 3, 4), line(serie, 4, 3, 2, 1)),
+                List.of(new ChartLevel(10, "Seuil", Color.RED)));
+
+        assertEquals(2, panel(chart, 0).getDataset().getSeriesCount());
+        assertEquals(3.0, panel(chart, 0).getDataset().getYValue(0, 2));
+        assertTrue(panel(chart, 0).getRangeAxis().getRange().contains(10));
+    }
+
+    @Test
+    @DisplayName("Une annotation de courbe pointe sa valeur et non le prix de la bougie")
+    void shouldPointAtLineValue() {
+        CandleTimeSerie serie = daily(Stock.TTE, DAYS);
+        ChartLine line = new ChartLine("z", serie, new ArrayVector(new double[]{1, 2, 3, 4}), Color.BLUE, List.of(CandleLabel.buy(serie.getTimestamp(2))));
+
+        XYPointerAnnotation arrow = arrows(new CandleChart("z").addLines("z", List.of(line), List.of())).getFirst();
+
+        assertEquals(2.0, arrow.getX());
+        assertEquals(3.0, arrow.getY());
+    }
+
+    @Test
+    @DisplayName("Une courbe plate garde une échelle non nulle")
+    void shouldAcceptFlatLine() {
+        CandleChart chart = new CandleChart("Plat").addLines("z", List.of(line(daily(Stock.TTE, DAYS), 5, 5, 5, 5)), List.of());
+
+        assertTrue(panel(chart, 0).getRangeAxis().getRange().getLength() > 0);
+    }
+
+    @Test
+    @DisplayName("Un panneau sans courbe et une courbe d'une autre taille que sa série sont refusés")
+    void shouldRejectEmptyPanelAndSizeMismatch() {
+        CandleChart chart = new CandleChart("Vide");
+        CandleTimeSerie serie = daily(Stock.TTE, DAYS);
+
+        assertThrows(IllegalArgumentException.class, () -> chart.addLines("z", List.of(), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> line(serie, 1, 2));
+    }
+
+    @Test
+    @DisplayName("Deux unités de temps ne se mélangent pas dans un panneau de courbes")
+    void shouldRejectMixedTimeFramesInLinePanel() {
+        CandleTimeSerie weekly = serie(Stock.TTE, TimeFrame.WK, dates(ZoneIdEnum.UTC, "T00:00:00", "2023-02-17"));
+        List<ChartLine> lines = List.of(line(daily(Stock.TTE, DAYS), 1, 2, 3, 4), line(weekly, 1));
+        CandleChart chart = new CandleChart("Mixte");
+
+        assertThrows(IllegalArgumentException.class, () -> chart.addLines("z", lines, List.of()));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
     @DisplayName("Une annotation sans texte est refusée")
     void shouldRejectBlankText(String text) {
         assertThrows(IllegalArgumentException.class, () -> new CandleLabel(0L, text, CandleLabel.Position.ABOVE, Color.GRAY));
+    }
+
+    private static ChartLine line(CandleTimeSerie serie, double... values) {
+        return new ChartLine("Courbe", serie, new ArrayVector(values), Color.BLUE, List.of());
     }
 
     private static CandleTimeSerie daily(Instrument instrument, String... days) {
