@@ -56,20 +56,20 @@ class BacktestTest {
     private static final long DAY = 86_400L;
 
     private final Logger logger = (Logger) LogManager.getLogger(Backtest.class);
-    private final LegCollector legLogs = new LegCollector();
+    private final MessageCollector logs = new MessageCollector();
     private Level initialLevel;
 
     @BeforeEach
     void setUp() {
         initialLevel = logger.getLevel();
-        legLogs.start();
-        logger.addAppender(legLogs);
-        logger.setLevel(Level.INFO);
+        logs.start();
+        logger.addAppender(logs);
+        logger.setLevel(Level.DEBUG);
     }
 
     @AfterEach
     void tearDown() {
-        logger.removeAppender(legLogs);
+        logger.removeAppender(logs);
         logger.setLevel(initialLevel);
     }
 
@@ -154,15 +154,30 @@ class BacktestTest {
         assertEquals(4, book.getClosePositions().size());
     }
 
-    /** Entrée sur la bougie du vendredi 31 mai, sortie sur celle du mardi 4 juin. */
+    /**
+     * Entrée sur la bougie du vendredi 31 mai, sortie sur celle du mardi 4 juin. Mêmes prix pour les deux jambes et
+     * 1 TotalEnergies contre 2 BNP : gain du deal = 0,91 × 1/3 − 0,91 × 2/3 = −0,30 %.
+     */
     @Test
-    @DisplayName("Logge chaque jambe clôturée : date d'entrée, prix à deux décimales, gain en % et aucun graphique")
-    void shouldLogClosedLegsWithoutChart() throws DataContextException {
+    @DisplayName("Logge le gain du deal pondéré par les jambes, puis chaque jambe")
+    void shouldLogClosedDealThenLegs() throws DataContextException {
         backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
 
         assertEquals(List.of(
+                "[BACKTEST] dealClosed entryDate=2024-05-31 id=FakeStrategy-1 legs=TTE.PA:LONG,BNP.PA:SHORT return=-0.30% graph=none",
                 "[BACKTEST] legClosed entryDate=2024-05-31 id=FakeStrategy-1 instrument=TTE.PA side=LONG entry=108.65 exit=109.64 return=+0.91% graph=none",
-                "[BACKTEST] legClosed entryDate=2024-05-31 id=FakeStrategy-1 instrument=BNP.PA side=SHORT entry=108.65 exit=109.64 return=-0.91% graph=none"), legLogs.messages);
+                "[BACKTEST] legClosed entryDate=2024-05-31 id=FakeStrategy-1 instrument=BNP.PA side=SHORT entry=108.65 exit=109.64 return=-0.91% graph=none"), logs.messages);
+    }
+
+    @Test
+    @DisplayName("Au niveau info, une seule ligne par deal clôturé")
+    void shouldLogSingleInfoLinePerDeal() throws DataContextException {
+        logger.setLevel(Level.INFO);
+
+        backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
+
+        assertEquals(1, logs.messages.size());
+        assertTrue(logs.messages.getFirst().startsWith("[BACKTEST] dealClosed "));
     }
 
     @Test
@@ -173,8 +188,8 @@ class BacktestTest {
         try (Stream<Path> files = Files.walk(charts)) {
             List<String> saved = files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".png")).toList();
             assertEquals(List.of("FakeStrategy-1_2024-05-31_TotalEnergies_BNP-Paribas.png"), saved);
-            assertEquals(2, legLogs.messages.size());
-            assertTrue(legLogs.messages.stream().allMatch(message -> message.endsWith(" graph=" + saved.getFirst())));
+            assertEquals(3, logs.messages.size());
+            assertTrue(logs.messages.stream().allMatch(message -> message.endsWith(" graph=" + saved.getFirst())));
         }
     }
 
@@ -213,13 +228,13 @@ class BacktestTest {
         return TimeTools.fromDateTimeStringToLong(day + "T00:00:00", ZoneIdEnum.UTC);
     }
 
-    /** Retient les messages legClosed. */
-    private static final class LegCollector extends AbstractAppender {
+    /** Retient les messages loggés par Backtest. */
+    private static final class MessageCollector extends AbstractAppender {
 
         private final List<String> messages = new ArrayList<>();
 
-        private LegCollector() {
-            super("legCollector", null, null, true, Property.EMPTY_ARRAY);
+        private MessageCollector() {
+            super("messageCollector", null, null, true, Property.EMPTY_ARRAY);
         }
 
         @Override
