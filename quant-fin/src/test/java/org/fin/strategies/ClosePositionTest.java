@@ -32,7 +32,7 @@ class ClosePositionTest {
             ENTRY_TIME, new PairTradingCalibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 0.0, 2.0, 1.0, 5.0, 0L, 0.8));
 
     private static ClosePosition<PairTradingCalibration> close(Map<Instrument, Candle> exits, long exitTime) {
-        return new ClosePosition<>(POSITION, exits, exitTime, ExitReason.INVALIDATED);
+        return new ClosePosition<>(POSITION, exits, exitTime, ExitReason.BREAKDOWN);
     }
 
     /** Cas limite : entrée et sortie au même instant. */
@@ -127,8 +127,8 @@ class ClosePositionTest {
     @Test
     @DisplayName("Rejette une position, des sorties ou un motif nuls")
     void shouldRejectNullArguments() {
-        assertThrows(NullPointerException.class, () -> new ClosePosition<>(null, EXITS, 200L, ExitReason.INVALIDATED));
-        assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, null, 200L, ExitReason.INVALIDATED));
+        assertThrows(NullPointerException.class, () -> new ClosePosition<>(null, EXITS, 200L, ExitReason.BREAKDOWN));
+        assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, null, 200L, ExitReason.BREAKDOWN));
         assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, EXITS, 200L, null));
     }
 }

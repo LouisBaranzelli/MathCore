@@ -50,13 +50,13 @@ class DealChartsTest {
 
     // La bourse de Paris est fermée les 25 et 26 : la bougie 97 est celle du lundi 23.
     @Test
-    @DisplayName("Le PNG porte la stratégie, la date d'entrée et les instruments, dans un dossier daté de l'exécution")
+    @DisplayName("Le PNG porte l'id du deal, la date d'entrée et les instruments, dans un dossier daté de l'exécution")
     void shouldNameFolderAndFile() throws IOException {
-        Path folder = DealCharts.save(root, List.of(deal(97, 99)), STRATEGY, CONTEXT);
+        Path folder = DealCharts.save(root, List.of(deal("Pairs-1", 97, 99)), STRATEGY, CONTEXT);
 
         assertEquals(root, folder.getParent());
         assertTrue(folder.getFileName().toString().matches("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}"));
-        assertEquals(List.of("Pairs_2024-12-23_TotalEnergies_BNP-Paribas.png"), files(folder));
+        assertEquals(List.of("Pairs-1_2024-12-23_TotalEnergies_BNP-Paribas.png"), files(folder));
     }
 
     @Test
@@ -66,9 +66,9 @@ class DealChartsTest {
     }
 
     @Test
-    @DisplayName("Deux deals de même nom donnent deux fichiers")
-    void shouldNotOverwriteDealWithSameName() throws IOException {
-        Path folder = DealCharts.save(root, List.of(deal(50, 60), deal(50, 70)), STRATEGY, CONTEXT);
+    @DisplayName("Deux deals de mêmes instruments et date d'entrée donnent deux fichiers")
+    void shouldNotOverwriteDealWithSameEntry() throws IOException {
+        Path folder = DealCharts.save(root, List.of(deal("Pairs-1", 50, 60), deal("Pairs-2", 50, 70)), STRATEGY, CONTEXT);
 
         assertEquals(2, files(folder).size());
     }
@@ -80,8 +80,8 @@ class DealChartsTest {
     }
 
     /** Deal dont l'entrée et la sortie s'exécutent sur les bougies de ces index. */
-    private static ClosePosition<PairTradingCalibration> deal(int entry, int exit) {
-        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "Pairs", Side.LONG,
+    private static ClosePosition<PairTradingCalibration> deal(String id, int entry, int exit) {
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>(id, "Pairs", Side.LONG,
                 List.of(new FilledLeg(Stock.TTE, Side.LONG, 1, candle(Stock.TTE, entry)),
                         new FilledLeg(Stock.BNP, Side.SHORT, 1, candle(Stock.BNP, entry))),
                 decisionTime(entry), new PairTradingCalibration(Stock.TTE, Stock.BNP, TimeFrame.D, 0.0, 1.0, 1.0, 5.0, 0L, 0.8));

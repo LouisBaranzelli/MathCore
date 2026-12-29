@@ -9,6 +9,7 @@ import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
 import org.fin.strategies.Candidate;
 import org.fin.strategies.Side;
+import org.fin.strategies.Validity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,6 @@ import java.util.Map;
 import java.util.random.RandomGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * Ces tests vérifient l'enchaînement, pas la puissance statistique : la graine est fixée (1) et le résultat est
  * déterministe. Mesuré sur les graines 1 à 40 (même loi) : la vraie paire est retenue 38 fois, l'orientation, β et la
- * demi-vie sont justes à chaque fois, mais {@code isStillValid} la juge rompue 3 fois sur 38 sans rupture réelle, et
+ * demi-vie sont justes à chaque fois, mais {@code validity} la juge rompue 3 fois sur 38 sans rupture réelle, et
  * deux marches indépendantes ({@link SyntheticContexts#independent}) passent le screen 2 fois sur 40. Changer la graine
  * peut donc faire échouer un test sans que le code soit en cause.
  */
@@ -130,19 +130,19 @@ class PairTradingStrategyEndToEndTest {
 
     @Test
     @DisplayName("La relation reste valide quand le processus continue")
-    void isStillValidShouldHoldOnSameProcess() {
+    void validityShouldHoldOnSameProcess() {
         FullDataContext full = SyntheticContexts.of(closes(0.0));
 
-        assertTrue(strategy.isStillValid(calibrate(full), full));
+        assertEquals(Validity.VALID, strategy.validity(calibrate(full), full));
     }
 
     /** Saut de 20 sur y après la calibration : σ du spread ≈ 1/√(1 − 0,64) ≈ 1,67, |z| ≈ 12 au-delà du zStop 4. */
     @Test
     @DisplayName("La relation est rompue après un saut de niveau sur y")
-    void isStillValidShouldFailAfterLevelShift() {
+    void validityShouldFailAfterLevelShift() {
         FullDataContext full = SyntheticContexts.of(closes(20.0));
 
-        assertFalse(strategy.isStillValid(calibrate(full), full));
+        assertEquals(Validity.BREAKDOWN, strategy.validity(calibrate(full), full));
     }
 
     /** z final forcé à 3 : force = (3 − 2) / (4 − 2) = 0,5 ; spread trop haut donc SHORT spread. */
