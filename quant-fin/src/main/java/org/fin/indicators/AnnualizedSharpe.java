@@ -38,7 +38,7 @@ public final class AnnualizedSharpe {
         if (variance == 0) {
             return Double.NaN;
         }
-        double candlesPerYear = returns.size() * SECONDS_PER_YEAR / (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0));
+        double candlesPerYear = (grid.size() - 1) * SECONDS_PER_YEAR / (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0));
         return DescriptiveStatistics.mean(returns) / Math.sqrt(variance) * Math.sqrt(candlesPerYear);
     }
 }
