@@ -21,8 +21,8 @@ public final class AnnualizedSharpe {
     }
 
     /**
-     * Moyenne / écart-type × √(bougies par an), le nombre de bougies par an étant mesuré sur {@code grid} : environ 252
-     * en {@code D}. Suppose des rendements non autocorrélés. Sans unité : un montant fixe en facteur ne le change pas.
+     * Moyenne / écart-type × √(rendements par an), le nombre de rendements par an étant mesuré sur {@code grid} :
+     * environ 252 en {@code D}. Suppose des rendements non autocorrélés. Sans unité : un montant fixe en facteur ne le change pas.
      *
      * @param returns un rendement par intervalle entre deux dates successives de {@code grid}, au moins deux
      * @return NaN à variance nulle
@@ -38,7 +38,8 @@ public final class AnnualizedSharpe {
         if (variance == 0) {
             return Double.NaN;
         }
-        double candlesPerYear = (grid.size() - 1) * SECONDS_PER_YEAR / (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0));
-        return DescriptiveStatistics.mean(returns) / Math.sqrt(variance) * Math.sqrt(candlesPerYear);
+        double years = (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0)) / SECONDS_PER_YEAR;
+        double returnsPerYear = returns.size() / years;
+        return DescriptiveStatistics.mean(returns) / Math.sqrt(variance) * Math.sqrt(returnsPerYear);
     }
 }

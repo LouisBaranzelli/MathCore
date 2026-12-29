@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Tests de {@link AnnualizedSharpe} sur une grille d'une date par jour, donc 365,25 bougies par an. */
+/** Tests de {@link AnnualizedSharpe} sur une grille d'une date par jour, donc 365,25 rendements par an. */
 @DisplayName("Sharpe annualisé")
 class AnnualizedSharpeTest {
 
@@ -20,7 +20,7 @@ class AnnualizedSharpeTest {
 
     /** Moyenne 2, écart-type 1. */
     @Test
-    @DisplayName("Multiplie moyenne / écart-type par la racine du nombre de bougies par an")
+    @DisplayName("Multiplie moyenne / écart-type par la racine du nombre de rendements par an")
     void shouldAnnualize() {
         assertEquals(2 * Math.sqrt(365.25), AnnualizedSharpe.of(new ArrayVector(new double[]{1, 2, 3}), GRID), 1e-9);
     }
