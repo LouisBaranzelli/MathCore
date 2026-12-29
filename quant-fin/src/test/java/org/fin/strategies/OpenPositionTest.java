@@ -69,6 +69,23 @@ class OpenPositionTest {
                 () -> new OpenPosition<>("p", "s", Side.LONG, List.of(leg(Indicator.VIX, Side.LONG)), 0L, CALIBRATION));
     }
 
+    /** β = 2, mais 3 DXY exécutés : 1 × 100 et 3 × 200, soit 1/7 et 6/7 ; les poids donneraient 1/5 et 4/5. */
+    @Test
+    @DisplayName("La part d'une jambe suit la quantité exécutée, pas le poids de la calibration")
+    void shouldComputeEntryShareFromQuantity() {
+        FilledLeg vix = new FilledLeg(Indicator.VIX, Side.LONG, 1.0, flat(100));
+        FilledLeg dxy = new FilledLeg(Indicator.DXY, Side.SHORT, 3.0, flat(200));
+
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", Side.LONG, List.of(vix, dxy), 0L, CALIBRATION);
+
+        assertEquals(1.0 / 7, position.entryShare(vix), 1e-12);
+        assertEquals(6.0 / 7, position.entryShare(dxy), 1e-12);
+    }
+
+    private static Candle flat(double price) {
+        return Candle.ofPrice(Indicator.VIX, 0L, price, price, price, price, 0);
+    }
+
     @ParameterizedTest(name = "poids = {0}")
     @ValueSource(doubles = {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY})
     @DisplayName("Rejette un poids de jambe non strictement positif ou non fini")

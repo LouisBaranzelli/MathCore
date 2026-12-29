@@ -12,7 +12,7 @@ import java.util.Objects;
  * (ex. paire : 1 sur dependent, |β| sur hedge). Le composant de dimensionnement en déduit les quantités.
  *
  * @param weight nombre d'actions relatif, &gt; 0 et fini, pas un montant : β = 2 signifie 2 actions hedge pour 1 action
- *               dependent (à devise égale). Le montant d'une jambe est poids × prix, voir {@link OpenPosition#entryShare}
+ *               dependent (à devise égale). Le montant d'une jambe exécutée est quantité × prix, voir {@link OpenPosition#entryShare}
  */
 public record Leg(Instrument instrument, Side side, double weight) {
 
