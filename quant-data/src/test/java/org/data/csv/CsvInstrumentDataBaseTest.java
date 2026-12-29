@@ -269,17 +269,17 @@ class CsvInstrumentDataBaseTest {
         assertCandle(flatCandle("2026-12-25", 24), csvDataBase.load(christmas, christmas, Stock.TTE, TimeFrame.WK).getFirst());
     }
 
-    // Airbus est coté à Paris et à Francfort sous le même nom : un fichier commun mélangerait les deux cours.
+    // ASML est cotée à Amsterdam et à New York sous le même nom : un fichier commun mélangerait les deux cours.
     @Test
     @DisplayName("Deux cotations d'une même société dans deux pays ont chacune leur fichier")
     void shouldSeparateListingsByCountry() throws LoadingException {
-        Candle paris = flatCandle("2026-02-13", 180);
-        Candle frankfurt = flatCandle("2026-02-13", 181);
-        csvDataBase.save(Stock.AIR, TimeFrame.D, List.of(paris));
-        csvDataBase.save(Stock.AIR_DE, TimeFrame.D, List.of(frankfurt));
+        Candle amsterdam = flatCandle("2026-02-13", 180);
+        Candle newYork = flatCandle("2026-02-13", 181);
+        csvDataBase.save(Stock.ASML_NL, TimeFrame.D, List.of(amsterdam));
+        csvDataBase.save(Stock.ASML, TimeFrame.D, List.of(newYork));
 
-        assertCandle(paris, csvDataBase.loadAll(Stock.AIR, TimeFrame.D).getFirst());
-        assertCandle(frankfurt, csvDataBase.loadAll(Stock.AIR_DE, TimeFrame.D).getFirst());
+        assertCandle(amsterdam, csvDataBase.loadAll(Stock.ASML_NL, TimeFrame.D).getFirst());
+        assertCandle(newYork, csvDataBase.loadAll(Stock.ASML, TimeFrame.D).getFirst());
     }
 
     @ParameterizedTest
