@@ -105,7 +105,7 @@ public class Backtest<T extends Calibration> {
                             leg -> subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast()));
             ClosePosition<T> closePosition = new ClosePosition<>(exitDecision.position(), exitCandles, exitDecision.at(), exitDecision.reason());
             strategyBook.close(closePosition);
-            logLegs(closePosition);
+            logDeal(closePosition);
         };
 
         StrategyRunner<T> strategyRunner = builder.onEntry(onEntryConsumer).onExit(exitDecisionConsumer).build();
@@ -126,11 +126,18 @@ public class Backtest<T extends Calibration> {
         return strategyBook;
     }
 
-    /** Une ligne par jambe. {@code graph} est le nom du PNG, enregistré seulement en fin de backtest ; none sans dossier de graphiques. */
-    private void logLegs(ClosePosition<T> deal) {
+    /**
+     * Une ligne info pour le deal, avec son gain pondéré par les jambes, et le détail de chaque jambe en debug.
+     * {@code graph} est le nom du PNG, enregistré seulement en fin de backtest ; none sans dossier de graphiques.
+     */
+    private void logDeal(ClosePosition<T> deal) {
         String entryDate = DealCharts.entryDate(deal);
         String graph = chartDirectory == null ? "none" : DealCharts.chartName(deal);
-        deal.position().legs().forEach(leg -> log.info("{} legClosed entryDate={} id={} instrument={} side={} entry={} exit={} return={} graph={}",
+        String legs = deal.position().legs().stream()
+                .map(leg -> leg.instrument().getTicker() + ":" + leg.side()).collect(Collectors.joining(","));
+        log.info("{} dealClosed entryDate={} id={} legs={} return={} graph={}",
+                LOG_TAG, entryDate, deal.position().id(), legs, format("%+.2f%%", 100 * deal.dealReturn()), graph);
+        deal.position().legs().forEach(leg -> log.debug("{} legClosed entryDate={} id={} instrument={} side={} entry={} exit={} return={} graph={}",
                 LOG_TAG, entryDate, deal.position().id(), leg.instrument().getTicker(), leg.side(), format("%.2f", leg.entry().close()),
                 format("%.2f", deal.exits().get(leg.instrument()).close()), format("%+.2f%%", 100 * deal.legReturn(leg)), graph));
     }
