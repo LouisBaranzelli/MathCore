@@ -46,7 +46,7 @@ public record OpenPosition<C extends Calibration>(String id,
     /**
      * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : quantité exécutée × prix d'entrée, rapporté
      * à la somme sur les jambes. Les montants doivent être dans la même unité : c'est le cas si les quantités sont
-     * proportionnelles aux poids de {@code calibration}, même entre devises, car β est estimé sur les prix cotés et
+     * proportionnelles aux ratios de {@code calibration}, même entre devises, car β est estimé sur les prix cotés et
      * |β|·P(hedge) est donc dans l'unité de P(dependent).
      *
      * @param leg jambe de cette position

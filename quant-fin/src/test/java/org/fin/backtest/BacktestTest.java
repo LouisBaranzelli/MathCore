@@ -65,8 +65,8 @@ class BacktestTest {
 
     /** La stratégie factice calibre β = 2 : 1 TotalEnergies contre 2 BNP. */
     @Test
-    @DisplayName("Exécute chaque jambe avec la quantité donnée par son poids")
-    void shouldFillLegsWithCalibrationWeights() throws DataContextException {
+    @DisplayName("Exécute chaque jambe avec la quantité donnée par son ratio")
+    void shouldFillLegsWithQuantityRatios() throws DataContextException {
         StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
 
         List<FilledLeg> legs = book.getClosePositions().getFirst().position().legs();
