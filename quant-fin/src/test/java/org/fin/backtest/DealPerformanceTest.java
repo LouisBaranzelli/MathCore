@@ -102,16 +102,18 @@ class DealPerformanceTest {
     @Test
     @DisplayName("Logge le nombre et la part de chaque motif de sortie")
     void shouldLogExitReasonShares() {
-        DealPerformance.logSummary(List.of(deal(101, ExitReason.INVALIDATED), deal(102, ExitReason.INVALIDATED), deal(103, ExitReason.SELL_PRESSURE)));
+        DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN), deal(102, ExitReason.BREAKDOWN), deal(103, ExitReason.DRIFT), deal(104, ExitReason.SELL_PRESSURE)));
 
-        assertEquals(List.of("[DEAL PERFORMANCE] exitReason reason=INVALIDATED deals=2 sharePct=66.7",
-                "[DEAL PERFORMANCE] exitReason reason=SELL_PRESSURE deals=1 sharePct=33.3"), collector.messages.subList(1, collector.messages.size()));
+        assertEquals(List.of("[DEAL PERFORMANCE] exitReason reason=BREAKDOWN deals=2 sharePct=50.0",
+                "[DEAL PERFORMANCE] exitReason reason=DRIFT deals=1 sharePct=25.0",
+                "[DEAL PERFORMANCE] exitReason reason=EXPIRED deals=0 sharePct=0.0",
+                "[DEAL PERFORMANCE] exitReason reason=SELL_PRESSURE deals=1 sharePct=25.0"), collector.messages.subList(1, collector.messages.size()));
     }
 
     @Test
     @DisplayName("Un motif de sortie jamais rencontré est loggé à 0 %")
     void shouldLogMissingExitReason() {
-        DealPerformance.logSummary(List.of(deal(101, ExitReason.INVALIDATED)));
+        DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN)));
 
         assertEquals("[DEAL PERFORMANCE] exitReason reason=SELL_PRESSURE deals=0 sharePct=0.0", collector.messages.getLast());
     }

@@ -20,8 +20,8 @@ import java.util.function.Consumer;
  * Un pas d'{@code execute}, sorties d'abord :
  * <ol>
  *   <li>pour chaque position ouverte, émet une {@link ExitDecision} si la relation ne tient plus
- *       ({@link ExitReason#INVALIDATED}) ou si la pression de sortie atteint le seuil ({@link ExitReason#SELL_PRESSURE}) ;</li>
- *   <li>retire les candidats dont la relation ne tient plus ({@link Strategy#isStillValid}) ;</li>
+ *       (motif : {@link ExitReason#of}) ou si la pression de sortie atteint le seuil ({@link ExitReason#SELL_PRESSURE}) ;</li>
+ *   <li>retire les candidats dont la relation ne tient plus ({@link Strategy#validity}) ;</li>
  *   <li>émet une {@link EntryDecision} pour chaque candidat de force ≥ seuil.</li>
  * </ol>
  * Le carnet ne change qu'à l'exécution par les consommateurs ({@link StrategyBook#open}, {@link StrategyBook#close}) :
@@ -106,8 +106,10 @@ public final class StrategyRunner<C extends Calibration> {
         int removed = 0;
         int entries = 0;
         for (Candidate<C> candidate : book.getCandidates()) {
-            if (!strategy.isStillValid(candidate.getCalibration(), context)) {
+            Validity validity = strategy.validity(candidate.getCalibration(), context);
+            if (!validity.isValid()) {
                 book.removeCandidate(candidate);
+                log.debug("{} candidateRemoved key={} reason={}", LOG_TAG, candidate.key(), validity);
                 removed++;
                 continue;
             }
@@ -125,8 +127,9 @@ public final class StrategyRunner<C extends Calibration> {
         int exits = 0;
         long at = context.getCurrentTimestamp();
         for (OpenPosition<C> position : book.getOpenPositions()) {
-            if (!strategy.isStillValid(position.calibration(), context)) {
-                onExit.accept(new ExitDecision<>(position, ExitReason.INVALIDATED, Double.NaN, at));
+            Validity validity = strategy.validity(position.calibration(), context);
+            if (!validity.isValid()) {
+                onExit.accept(new ExitDecision<>(position, ExitReason.of(validity), Double.NaN, at));
                 exits++;
                 continue;
             }
