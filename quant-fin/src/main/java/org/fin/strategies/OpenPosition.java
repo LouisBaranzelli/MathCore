@@ -42,4 +42,17 @@ public record OpenPosition<C extends Calibration>(String id,
             throw new IllegalArgumentException("legs do not match calibration.legs(direction)");
         }
     }
+
+    /**
+     * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : quantité exécutée × prix d'entrée, rapporté
+     * à la somme sur les jambes. Les montants doivent être dans la même unité : c'est le cas si les quantités sont
+     * proportionnelles aux ratios de {@code calibration}, même entre devises, car β est estimé sur les prix cotés et
+     * |β|·P(hedge) est donc dans l'unité de P(dependent).
+     *
+     * @param leg jambe de cette position
+     */
+    public double entryShare(FilledLeg leg) {
+        double total = legs.stream().mapToDouble(other -> other.quantity() * other.entry().close()).sum();
+        return leg.quantity() * leg.entry().close() / total;
+    }
 }

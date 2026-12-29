@@ -53,4 +53,13 @@ public record ClosePosition<C extends Calibration>(OpenPosition<C> position,
         double variation = (exits.get(leg.instrument()).close() - entry) / entry;
         return leg.side() == Side.LONG ? variation : -variation;
     }
+
+    /**
+     * Gain du deal, en fraction du montant investi à l'entrée, toutes jambes comprises (0,02 = +2 %) : moyenne des
+     * {@link #legReturn} pondérée par {@link OpenPosition#entryShare}. Hors frais ; la variation du taux de change
+     * pendant le deal est ignorée.
+     */
+    public double dealReturn() {
+        return position.legs().stream().mapToDouble(leg -> position.entryShare(leg) * legReturn(leg)).sum();
+    }
 }

@@ -31,10 +31,20 @@ public record CandleLabel(long timestamp, String text, Position position, Color 
     }
 
     public static CandleLabel buy(long timestamp) {
-        return new CandleLabel(timestamp, "Achat", Position.BELOW, CandleChart.UP_COLOR);
+        return buy(timestamp, "Achat", Position.BELOW);
+    }
+
+    /** Achat avec un texte plus précis (instrument, prix), du côté choisi : deux courbes proches se partagent les côtés. */
+    public static CandleLabel buy(long timestamp, String text, Position position) {
+        return new CandleLabel(timestamp, text, position, CandleChart.UP_COLOR);
     }
 
     public static CandleLabel sell(long timestamp) {
-        return new CandleLabel(timestamp, "Vente", Position.ABOVE, CandleChart.DOWN_COLOR);
+        return sell(timestamp, "Vente", Position.ABOVE);
+    }
+
+    /** Vente avec un texte et un côté choisis, voir {@link #buy(long, String, Position)}. */
+    public static CandleLabel sell(long timestamp, String text, Position position) {
+        return new CandleLabel(timestamp, text, position, CandleChart.DOWN_COLOR);
     }
 }

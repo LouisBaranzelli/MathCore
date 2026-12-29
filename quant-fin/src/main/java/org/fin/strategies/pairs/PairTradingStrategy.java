@@ -1,14 +1,17 @@
 package org.fin.strategies.pairs;
 
+import org.fin.chart.CandleChart;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.context.DataContext;
 import org.fin.context.DataContextSplitter;
 import org.fin.context.TemporalSplit;
 import org.fin.strategies.Candidate;
+import org.fin.strategies.ClosePosition;
 import org.fin.strategies.OpenPosition;
 import org.fin.strategies.Side;
 import org.fin.strategies.Strategy;
+import org.fin.strategies.Validity;
 import org.math.vector.Vector;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
@@ -94,7 +97,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * @param controlShare         part finale de la durée du contexte réservée au contrôle hors échantillon, dans ]0, 1[ ;
      *                             la période d'estimation (le reste) est d'autant plus courte, donc moins puissante
      * @param pairReliability      filtres hors échantillon et stabilité, et score de {@code reliability()}
-     * @param pairValidity         règles de {@link #isStillValid} (rupture, péremption, dérive)
+     * @param pairValidity         règles de {@link #validity} (rupture, péremption, dérive)
      */
     public PairTradingStrategy(Collection<Instrument> universe, double significance, InformationCriterion lagCriterion,
                                double entryZScore, double minHalfLivesInSample, double controlShare,
@@ -223,14 +226,14 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * calibration, il est pris en entier (l'âge est alors sous-estimé).
      */
     @Override
-    public boolean isStillValid(PairTradingCalibration calibration, DataContext history) {
+    public Validity validity(PairTradingCalibration calibration, DataContext history) {
         Objects.requireNonNull(calibration, "calibration must not be null");
         Objects.requireNonNull(history, "history must not be null");
-        log.trace("{} isStillValidStart dependent={} hedge={} at={}", LOG_TAG,
+        log.trace("{} validityStart dependent={} hedge={} at={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker(), calibration.at());
         if (calibration.at() >= history.getEnd()) {
-            log.debug("{} isStillValidCompleted valid=true reason=noDataAfterCalibration", LOG_TAG);
-            return true;
+            log.debug("{} validityCompleted validity={} reason=noDataAfterCalibration", LOG_TAG, Validity.VALID);
+            return Validity.VALID;
         }
         DataContext afterCalibration = history;
         if (calibration.at() > history.getStart()) {
@@ -241,12 +244,12 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         try {
             Vector y = closes(afterCalibration, calibration.dependent(), calibration.timeFrame());
             Vector x = closes(afterCalibration, calibration.hedge(), calibration.timeFrame());
-            boolean valid = pairValidity.isValid(calibration, y, x);
-            log.debug("{} isStillValidCompleted valid={}", LOG_TAG, valid);
-            return valid;
+            Validity validity = pairValidity.validity(calibration, y, x);
+            log.debug("{} validityCompleted validity={}", LOG_TAG, validity);
+            return validity;
         } catch (IllegalStateException e) {
-            log.debug("{} isStillValidCompleted valid=true reason=noCompleteCandleAfterCalibration", LOG_TAG);
-            return true;
+            log.debug("{} validityCompleted validity={} reason=noCompleteCandleAfterCalibration", LOG_TAG, Validity.VALID);
+            return Validity.VALID;
         }
     }
 
@@ -280,7 +283,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
     /**
      * Force d'entrée à partir du |z| de la dernière bougie de {@code history} : 0 sous {@code entryZScore},
      * puis linéaire jusqu'à 1 au zStop de {@link PairValidity}, 0 au-delà (relation jugée rompue).
-     * Mesure le gain potentiel du retour à 0, pas le risque de rupture (porté par la fiabilité et {@link #isStillValid}).
+     * Mesure le gain potentiel du retour à 0, pas le risque de rupture (porté par la fiabilité et {@link #validity}).
      */
     @Override
     public double strength(PairTradingCalibration calibration, DataContext history) {
@@ -312,7 +315,7 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
      * Avec u = z courant compté du côté de l'entrée (positif tant que le spread n'a pas recroisé 0) :
      * 0 si u ≥ entryZScore, 1 − u / entryZScore entre les deux, 1 si u ≤ 0 (équilibre atteint ou dépassé).
      * Le côté d'entrée est le sens de la position : LONG spread ⇔ entrée sur z &lt; 0.
-     * L'écartement au-delà de l'entrée n'est pas une pression de sortie : la rupture est traitée par {@link #isStillValid}.
+     * L'écartement au-delà de l'entrée n'est pas une pression de sortie : la rupture est traitée par {@link #validity}.
      */
     @Override
     public double sellPressure(OpenPosition<PairTradingCalibration> position, DataContext history) {
@@ -324,6 +327,12 @@ public class PairTradingStrategy implements Strategy<PairTradingCalibration> {
         log.debug("{} sellPressureCompleted dependent={} hedge={} z={} pressure={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker(), z, pressure);
         return pressure;
+    }
+
+    /** Les deux jambes sur la même échelle et le z-score du spread avec les seuils de cette instance, voir {@link PairChart}. */
+    @Override
+    public CandleChart getGraph(ClosePosition<PairTradingCalibration> deal, DataContext context) {
+        return PairChart.of(deal, context, entryZScore, pairValidity.zStop());
     }
 
     /** Signe du z à l'entrée : −1 pour LONG spread (entré sur z &lt; 0), +1 pour SHORT spread. */

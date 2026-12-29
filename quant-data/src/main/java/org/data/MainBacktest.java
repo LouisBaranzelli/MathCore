@@ -3,7 +3,10 @@ package org.data;
 import org.data.csv.CsvInstrumentDataBase;
 import org.data.yahoofinance.YahooFinanceLoader;
 import org.fin.backtest.Backtest;
+import org.fin.backtest.DealPerformance;
+import org.fin.backtest.StrategyPerformance;
 import org.fin.context.DataContextException;
+import org.fin.indicators.MarketSummary;
 import org.fin.instruments.Field;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
@@ -37,6 +40,12 @@ public class MainBacktest {
     private static final Zone ZONE = Zone.EUROPE;
     private static final Field FIELD = Field.OIL_GAS_CONSUMABLE_FUELS;
 
+    // --- Mesure de la performance, sans effet sur les décisions ---
+    /** Montant investi dans chaque deal, toutes jambes comprises. */
+    private static final double AMOUNT_PER_DEAL = 1_000;
+    /** Frais par ordre, en fraction du montant de l'ordre (0,001 = 0,1 %). Hypothèse à remplacer par le tarif du courtier. */
+    private static final double COST_RATE = 0.001;
+
     // --- Dossiers ---
     private static final Path CSV_DIRECTORY = Path.of("C:\\Users\\baran\\Documents\\csv_files");
     /** Un graphique par deal ; null pour ne rien enregistrer. */
@@ -61,8 +70,11 @@ public class MainBacktest {
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
                 instruments, TIME_FRAME, CHART_DIRECTORY);
         StrategyBook<PairTradingCalibration> book = backtest.execute(strategy);
+        MarketSummary.logSummary(instruments, backtest.getTradingContext());
 
         log.info("{} backtestCompleted closedPositions={} openPositions={}", LOG_TAG,
                 book.getClosePositions().size(), book.getOpenPositions().size());
+        DealPerformance.logSummary(book.getClosePositions());
+        StrategyPerformance.logSummary(book, backtest.getFullContext(), start, AMOUNT_PER_DEAL, COST_RATE);
     }
 }

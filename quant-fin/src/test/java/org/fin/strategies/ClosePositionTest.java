@@ -14,6 +14,7 @@ import org.series.timeserie.TimeFrame;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -31,7 +32,7 @@ class ClosePositionTest {
             ENTRY_TIME, new PairTradingCalibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 0.0, 2.0, 1.0, 5.0, 0L, 0.8));
 
     private static ClosePosition<PairTradingCalibration> close(Map<Instrument, Candle> exits, long exitTime) {
-        return new ClosePosition<>(POSITION, exits, exitTime, ExitReason.INVALIDATED);
+        return new ClosePosition<>(POSITION, exits, exitTime, ExitReason.BREAKDOWN);
     }
 
     /** Cas limite : entrée et sortie au même instant. */
@@ -88,6 +89,37 @@ class ClosePositionTest {
         assertEquals(expected, closed.legReturn(leg), 1e-12);
     }
 
+    /**
+     * VIX passe de 100 à 110, DXY de 200 à 210. Avec |beta| = 2, 100 sur VIX et 2 × 200 sur DXY, soit 20 % et 80 % :
+     * LONG = 0,2 × 10 % − 0,8 × 5 % = −2 %, alors que la moyenne simple donnerait +2,5 %.
+     */
+    @ParameterizedTest(name = "beta={0} {1} : {2}")
+    @CsvSource({"2, LONG, -0.02", "2, SHORT, 0.02", "-2, LONG, 0.06", "0, LONG, 0.10"})
+    @DisplayName("Le gain du deal pondère les jambes par la quantité exécutée et le prix d'entrée")
+    void shouldWeightDealReturnByQuantity(double beta, Side direction, double expected) {
+        assertEquals(expected, deal(beta, direction, 100, 110).dealReturn(), 1e-12);
+    }
+
+    /** En pence, les prix de VIX et beta sont tous deux multipliés par 100. */
+    @Test
+    @DisplayName("Le gain du deal ne dépend pas de l'unité de cotation d'une jambe")
+    void shouldNotDependOnQuotationUnit() {
+        assertEquals(deal(2, Side.LONG, 100, 110).dealReturn(), deal(200, Side.LONG, 10_000, 11_000).dealReturn(), 1e-12);
+    }
+
+    /** VIX contre DXY, qui passe de 200 à 210 ; quantités égales aux ratios de la calibration, comme dans le backtest. */
+    private static ClosePosition<PairTradingCalibration> deal(double beta, Side direction, double entryPrice, double exitPrice) {
+        PairTradingCalibration calibration = new PairTradingCalibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8);
+        Map<Instrument, Candle> entries = Map.of(Indicator.VIX, flat(entryPrice), Indicator.DXY, flat(200));
+        Map<Instrument, Candle> exits = Map.of(Indicator.VIX, flat(exitPrice), Indicator.DXY, flat(210));
+        List<FilledLeg> legs = calibration.legs(direction).stream()
+                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), leg.quantityRatio(), entries.get(leg.instrument())))
+                .toList();
+        OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", direction, legs, ENTRY_TIME, calibration);
+        return new ClosePosition<>(position, legs.stream().map(FilledLeg::instrument).collect(Collectors.toMap(leg -> leg, exits::get)),
+                200L, ExitReason.SELL_PRESSURE);
+    }
+
     private static Candle flat(double price) {
         return Candle.ofPrice(Indicator.VIX, ENTRY_TIME, price, price, price, price, 0);
     }
@@ -95,8 +127,8 @@ class ClosePositionTest {
     @Test
     @DisplayName("Rejette une position, des sorties ou un motif nuls")
     void shouldRejectNullArguments() {
-        assertThrows(NullPointerException.class, () -> new ClosePosition<>(null, EXITS, 200L, ExitReason.INVALIDATED));
-        assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, null, 200L, ExitReason.INVALIDATED));
+        assertThrows(NullPointerException.class, () -> new ClosePosition<>(null, EXITS, 200L, ExitReason.BREAKDOWN));
+        assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, null, 200L, ExitReason.BREAKDOWN));
         assertThrows(NullPointerException.class, () -> new ClosePosition<>(POSITION, EXITS, 200L, null));
     }
 }

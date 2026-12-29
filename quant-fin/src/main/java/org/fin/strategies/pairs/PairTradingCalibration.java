@@ -79,7 +79,7 @@ public record PairTradingCalibration(Instrument dependent,
 
     /**
      * Jambes du spread s = y − α − β·x. LONG spread : +1 dependent et −β hedge (hedge SHORT si β &gt; 0, LONG si β &lt; 0,
-     * poids |β|) ; SHORT spread : l'inverse. Sans jambe hedge si β = 0.
+     * ratio |β|) ; SHORT spread : l'inverse. Sans jambe hedge si β = 0.
      */
     @Override
     public List<Leg> legs(Side direction) {
