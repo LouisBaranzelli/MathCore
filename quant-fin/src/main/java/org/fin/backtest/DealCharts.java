@@ -40,7 +40,7 @@ public final class DealCharts {
 
     /**
      * Crée dans {@code root} un dossier daté de l'exécution (heure locale) et y enregistre un PNG par deal, nommé
-     * {@code stratégie_dateEntrée_instruments.png}.
+     * {@link #chartName}.
      *
      * @param strategy stratégie qui a produit les deals
      * @param context  contexte complet du backtest, qui contient les bougies d'entrée et de sortie des deals
@@ -52,16 +52,24 @@ public final class DealCharts {
         log.trace("{} saveStart root={} deals={}", LOG_TAG, root, deals.size());
         Path folder = Files.createDirectories(root.resolve(LocalDateTime.now().format(FOLDER_FORMAT)));
         for (ClosePosition<C> deal : deals) {
-            String instruments = deal.position().legs().stream()
-                    .map(leg -> leg.instrument().getLabel()).collect(Collectors.joining("_"));
-            String name = fileName(deal.position().strategyId() + "_" + entryDate(deal) + "_" + instruments);
-            strategy.getGraph(deal, context).save(freeFile(folder, name));
+            strategy.getGraph(deal, context).save(folder.resolve(chartName(deal)));
         }
         log.info("{} saveCompleted folder={} deals={}", LOG_TAG, folder, deals.size());
         return folder;
     }
 
-    private static String entryDate(ClosePosition<?> deal) {
+    /**
+     * Nom du PNG du deal : {@code id_dateEntrée_instruments.png}. Connu dès la clôture, avant l'enregistrement, et
+     * propre à chaque deal puisque l'id de la position est unique.
+     */
+    static String chartName(ClosePosition<?> deal) {
+        String instruments = deal.position().legs().stream()
+                .map(leg -> leg.instrument().getLabel()).collect(Collectors.joining("_"));
+        return fileName(deal.position().id() + "_" + entryDate(deal) + "_" + instruments) + ".png";
+    }
+
+    /** Date de la bougie d'entrée, au format de l'unité de temps et dans le fuseau de la première jambe. */
+    static String entryDate(ClosePosition<?> deal) {
         TimeFrame timeFrame = deal.position().calibration().timeFrame();
         FilledLeg leg = deal.position().legs().getFirst();
         ZoneId zone = CandleTimestamps.readingZone(timeFrame, leg.instrument().getZoneIdEnum().getZoneId());
@@ -72,14 +80,5 @@ public final class DealCharts {
     /** Nom valable sur tout système : sans accent, et sans espace ni caractère interdit par Windows (dont « : »). */
     static String fileName(String name) {
         return Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replaceAll("[^A-Za-z0-9._-]+", "-");
-    }
-
-    /** Deux deals peuvent porter le même nom : le second est numéroté plutôt que d'écraser le premier. */
-    private static Path freeFile(Path folder, String name) {
-        Path file = folder.resolve(name + ".png");
-        for (int i = 2; Files.exists(file); i++) {
-            file = folder.resolve(name + "_" + i + ".png");
-        }
-        return file;
     }
 }
