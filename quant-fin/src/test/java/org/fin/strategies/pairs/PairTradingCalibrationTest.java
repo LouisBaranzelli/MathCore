@@ -127,11 +127,11 @@ class PairTradingCalibrationTest {
     @CsvSource({"LONG, 2.0, LONG, SHORT, 2.0", "SHORT, 2.0, SHORT, LONG, 2.0",
             "LONG, -0.5, LONG, LONG, 0.5", "SHORT, -0.5, SHORT, SHORT, 0.5"})
     @DisplayName("Traduit le sens du spread en jambes pondérées")
-    void legsShouldFollowSpreadDirectionAndBetaSign(Side direction, double beta, Side dependentSide, Side hedgeSide, double hedgeWeight) {
+    void legsShouldFollowSpreadDirectionAndBetaSign(Side direction, double beta, Side dependentSide, Side hedgeSide, double hedgeRatio) {
         PairTradingCalibration calibration =
                 new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 10.0, ESTIMATED_AT, 0.8);
 
-        assertEquals(List.of(new Leg(dependent, dependentSide, 1.0), new Leg(hedge, hedgeSide, hedgeWeight)),
+        assertEquals(List.of(new Leg(dependent, dependentSide, 1.0), new Leg(hedge, hedgeSide, hedgeRatio)),
                 calibration.legs(direction));
     }
 

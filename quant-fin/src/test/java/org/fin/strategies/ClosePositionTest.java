@@ -95,8 +95,8 @@ class ClosePositionTest {
      */
     @ParameterizedTest(name = "beta={0} {1} : {2}")
     @CsvSource({"2, LONG, -0.02", "2, SHORT, 0.02", "-2, LONG, 0.06", "0, LONG, 0.10"})
-    @DisplayName("Le gain du deal pondère les jambes par beta et le prix d'entrée, pas par les quantités")
-    void shouldWeightDealReturnByCalibration(double beta, Side direction, double expected) {
+    @DisplayName("Le gain du deal pondère les jambes par la quantité exécutée et le prix d'entrée")
+    void shouldWeightDealReturnByQuantity(double beta, Side direction, double expected) {
         assertEquals(expected, deal(beta, direction, 100, 110).dealReturn(), 1e-12);
     }
 
@@ -107,13 +107,13 @@ class ClosePositionTest {
         assertEquals(deal(2, Side.LONG, 100, 110).dealReturn(), deal(200, Side.LONG, 10_000, 11_000).dealReturn(), 1e-12);
     }
 
-    /** VIX contre DXY, qui passe de 200 à 210 ; quantité de 1 sur chaque jambe, comme dans le backtest. */
+    /** VIX contre DXY, qui passe de 200 à 210 ; quantités égales aux ratios de la calibration, comme dans le backtest. */
     private static ClosePosition<PairTradingCalibration> deal(double beta, Side direction, double entryPrice, double exitPrice) {
         PairTradingCalibration calibration = new PairTradingCalibration(Indicator.VIX, Indicator.DXY, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8);
         Map<Instrument, Candle> entries = Map.of(Indicator.VIX, flat(entryPrice), Indicator.DXY, flat(200));
         Map<Instrument, Candle> exits = Map.of(Indicator.VIX, flat(exitPrice), Indicator.DXY, flat(210));
         List<FilledLeg> legs = calibration.legs(direction).stream()
-                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), 1.0, entries.get(leg.instrument())))
+                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), leg.quantityRatio(), entries.get(leg.instrument())))
                 .toList();
         OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", direction, legs, ENTRY_TIME, calibration);
         return new ClosePosition<>(position, legs.stream().map(FilledLeg::instrument).collect(Collectors.toMap(leg -> leg, exits::get)),

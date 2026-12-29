@@ -89,7 +89,7 @@ public class Backtest<T extends Calibration> {
         Consumer<EntryDecision<T>> onEntryConsumer = entryDecision -> {
             DataContext subdataContext = new SliceDataContext(fullDataContext.getStart(), entryDecision.at(), fullDataContext);
             List<FilledLeg> legs = entryDecision.legs().stream().map(leg -> {
-                return new FilledLeg(leg.instrument(), leg.side(), 1,  subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast());
+                return new FilledLeg(leg.instrument(), leg.side(), leg.quantityRatio(), subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast());
             }).toList();
             int number = strategyBook.getOpenPositions().size() + strategyBook.getClosePositions().size() + 1;
             OpenPosition<T>  openPosition = new OpenPosition<>(strategyId + "-" + number, strategyId, entryDecision.direction(), legs, entryDecision.at(), entryDecision.candidate().getCalibration());
