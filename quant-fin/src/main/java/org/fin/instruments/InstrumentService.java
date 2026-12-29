@@ -5,29 +5,6 @@ import java.util.*;
 public class InstrumentService {
 
     /**
-     * Actions dont la société est déjà représentée dans la même zone par une autre action. Leur paire serait presque
-     * toujours cointégrée sans rien dire de l'économie : elle ne mesure que le change ou l'écart entre deux places. Cotation
-     * gardée : en euros plutôt qu'en pence et en dollars américains plutôt que canadiens, comme le reste de la zone.
-     */
-    private static final Set<Stock> SECONDARY_LISTINGS = EnumSet.of(
-            Stock.AIR_DE,   // Airbus : Paris
-            Stock.STLAM,    // Stellantis : Paris
-            Stock.STMMI,    // STMicroelectronics : Paris
-            Stock.SOLB,     // Solvay : Bruxelles
-            Stock.MTS,      // ArcelorMittal : Amsterdam
-            Stock.SHEL,     // Shell : Amsterdam
-            Stock.REL,      // RELX : Amsterdam
-            Stock.ULVR,     // Unilever : Amsterdam
-            Stock.IAG_GB,   // International Consolidated Airlines Group : Madrid
-            Stock.SHOP_CA,  // Shopify : États-Unis
-            Stock.TRI_CA,   // Thomson Reuters : États-Unis
-            // Deux classes d'actions de la même société
-            Stock.GOOG,     // Alphabet : classe A
-            Stock.FOX,      // Fox : classe A
-            Stock.NWS       // News Corp : classe A
-    );
-
-    /**
      * Recherche les instruments selon un secteur (Field) et/ou un Pays (Country).
      * Les filtres null sont ignorés.
      *
@@ -60,14 +37,13 @@ public class InstrumentService {
     }
 
     /**
-     * Recherche par secteur dans tous les pays d'une zone, avec une seule action par société.
+     * Recherche par secteur dans tous les pays d'une zone.
      */
     public static List<Instrument> findByFieldAndZone(Field field, Zone zone) {
         Objects.requireNonNull(field, "Field cannot be null");
         Objects.requireNonNull(zone, "Zone cannot be null");
         return Arrays.stream(Stock.values())
                 .filter(stock -> stock.getField() == field && stock.getCountry().getZone() == zone)
-                .filter(stock -> !SECONDARY_LISTINGS.contains(stock))
                 .map(stock -> (Instrument) stock)
                 .toList();
     }

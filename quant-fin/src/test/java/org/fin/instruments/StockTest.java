@@ -55,6 +55,18 @@ class StockTest {
         assertEquals(Stock.values().length, distinct);
     }
 
+    // Deux cotations d'une même société forment une paire presque toujours cointégrée, sans intérêt pour le pairs trading.
+    @Test
+    @DisplayName("Une société n'est présente qu'une fois par zone, même cotée sur deux places")
+    void shouldHaveUniqueLabelPerZone() {
+        long distinct = Arrays.stream(Stock.values())
+                .map(stock -> stock.getLabel().toLowerCase(Locale.ROOT) + "_" + stock.getCountry().getZone())
+                .distinct()
+                .count();
+
+        assertEquals(Stock.values().length, distinct);
+    }
+
     @Test
     @DisplayName("Les libellés sont des noms de fichier valides sous Windows")
     void shouldHaveFileSafeLabels() {
@@ -67,7 +79,7 @@ class StockTest {
     void shouldUsePenceAndLondonTime() {
         List<Stock> british = stocksOf(Country.GB);
 
-        assertEquals(100, british.size());
+        assertEquals(95, british.size());
         assertEquals(Currency.EUR, Stock.MTLN.getCurrency());
         assertTrue(british.stream().filter(stock -> stock != Stock.MTLN).allMatch(stock -> stock.getCurrency() == Currency.GBX));
         assertTrue(british.stream().allMatch(stock -> stock.getTicker().endsWith(".L")
@@ -90,7 +102,7 @@ class StockTest {
     void shouldUseCanadianDollarAndTorontoTime() {
         List<Stock> canadian = stocksOf(Country.CA);
 
-        assertEquals(60, canadian.size());
+        assertEquals(57, canadian.size());
         assertTrue(canadian.stream().allMatch(stock -> stock.getTicker().endsWith(".TO")
                 && stock.getCurrency() == Currency.CAD
                 && stock.getZoneIdEnum() == ZoneIdEnum.AMERICA_TORONTO));
