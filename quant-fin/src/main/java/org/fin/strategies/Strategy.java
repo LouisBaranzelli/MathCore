@@ -14,8 +14,8 @@ public interface Strategy<C extends Calibration> {
     /** Sélectionne les candidats (relations exploitables) à l'instant courant de {@code history}. Pas de signal d'entrée. */
     List<Candidate<C>> screen(DataContext history);
 
-    /** Vrai si la relation décrite par {@code calibration} tient toujours (pas de rupture structurelle). */
-    boolean isStillValid(C calibration, DataContext history);
+    /** Dit si la relation décrite par {@code calibration} tient toujours et, sinon, pour quelle cause. */
+    Validity validity(C calibration, DataContext history);
 
     /**
      * Sens de la relation à prendre à cet instant (ex. paire : LONG spread si z &lt; 0). Les instruments et leurs sens

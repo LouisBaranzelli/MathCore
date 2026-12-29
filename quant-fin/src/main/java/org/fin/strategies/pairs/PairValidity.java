@@ -1,6 +1,8 @@
 package org.fin.strategies.pairs;
 
 import org.fin.spread.HedgeSpread;
+import org.fin.strategies.ExitReason;
+import org.fin.strategies.Validity;
 import org.math.vector.Vector;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +12,7 @@ import org.statistics.descriptive.DescriptiveStatistics;
  * Validité d'une calibration déjà établie, sur les seules bougies postérieures à sa date ({@code at}).
  * Ne découpe pas les données : l'appelant fournit les prix observés depuis la calibration.
  * <p>
- * La calibration est invalide dès qu'une règle échoue :
+ * La calibration est invalide dès qu'une règle échoue ; la première qui échoue, dans cet ordre, donne la cause :
  * <ol>
  *   <li><b>Rupture</b> : |z| du dernier spread ≥ zStop. Un point isolé à ±2σ est normal (c'est un signal
  *       d'entrée), un écart de 4σ est rarement compatible avec le σ calibré.</li>
@@ -23,7 +25,7 @@ import org.statistics.descriptive.DescriptiveStatistics;
  * </ol>
  * <p>
  * Entrée : {@link #hasTimeToEnter} refuse une entrée s'il reste moins de minRemainingHalfLives demi-vies avant la
- * péremption. La péremption fermant alors la position (sortie INVALIDATED), elle sert de time stop.
+ * péremption. La péremption fermant alors la position (sortie {@link ExitReason#EXPIRED}), elle sert de time stop.
  * <p>
  * Pas de test ADF : sur une fenêtre récente courte, sa puissance est trop faible, ne pas rejeter ne prouve rien.
  * Seuils heuristiques, à calibrer par simulation et backtest.
@@ -79,42 +81,42 @@ public final class PairValidity {
     }
 
     /**
-     * Vrai si la calibration tient toujours.
+     * {@link Validity#VALID} si la calibration tient toujours, sinon la première règle qui échoue.
      *
      * @param calibration relation à vérifier
      * @param yAfter      prix de la jambe dependent depuis la calibration, dans l'ordre du temps (au moins un)
      * @param xAfter      prix de la jambe hedge aux mêmes instants
      */
-    public boolean isValid(PairTradingCalibration calibration, Vector yAfter, Vector xAfter) {
+    public Validity validity(PairTradingCalibration calibration, Vector yAfter, Vector xAfter) {
         if (calibration == null) {
             log.error("{} invalidArgument reason=nullCalibration", LOG_TAG);
             throw new NullPointerException("calibration must not be null");
         }
-        log.trace("{} isValidStart dependent={} hedge={}", LOG_TAG,
+        log.trace("{} validityStart dependent={} hedge={}", LOG_TAG,
                 calibration.dependent().getTicker(), calibration.hedge().getTicker());
         Vector spread = HedgeSpread.values(yAfter, xAfter, calibration.alpha(), calibration.beta());
         int candles = spread.size();
 
         double z = spread.getValue(candles - 1) / calibration.sigma();
         if (Math.abs(z) >= zStop) {
-            log.info("{} calibrationInvalid reason=breakdown z={} zStop={}", LOG_TAG, z, zStop);
-            return false;
+            log.info("{} calibrationInvalid reason={} z={} zStop={}", LOG_TAG, Validity.BREAKDOWN, z, zStop);
+            return Validity.BREAKDOWN;
         }
         double ageHalfLives = candles / calibration.halfLife();
         if (ageHalfLives > maxAgeHalfLives) {
-            log.info("{} calibrationInvalid reason=expired ageHalfLives={} maxAgeHalfLives={}",
-                    LOG_TAG, ageHalfLives, maxAgeHalfLives);
-            return false;
+            log.info("{} calibrationInvalid reason={} ageHalfLives={} maxAgeHalfLives={}",
+                    LOG_TAG, Validity.EXPIRED, ageHalfLives, maxAgeHalfLives);
+            return Validity.EXPIRED;
         }
         if (ageHalfLives >= minDriftHalfLives) {
             double drift = driftScore(spread, calibration.sigma(), calibration.halfLife());
             if (drift >= maxDriftScore) {
-                log.info("{} calibrationInvalid reason=drift driftScore={} maxDriftScore={}", LOG_TAG, drift, maxDriftScore);
-                return false;
+                log.info("{} calibrationInvalid reason={} driftScore={} maxDriftScore={}", LOG_TAG, Validity.DRIFT, drift, maxDriftScore);
+                return Validity.DRIFT;
             }
         }
-        log.debug("{} isValidCompleted valid=true z={} ageHalfLives={}", LOG_TAG, z, ageHalfLives);
-        return true;
+        log.debug("{} validityCompleted validity={} z={} ageHalfLives={}", LOG_TAG, Validity.VALID, z, ageHalfLives);
+        return Validity.VALID;
     }
 
     /**

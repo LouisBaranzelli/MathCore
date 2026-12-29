@@ -20,6 +20,7 @@ import org.fin.strategies.FilledLeg;
 import org.fin.strategies.OpenPosition;
 import org.fin.strategies.Side;
 import org.fin.strategies.Strategy;
+import org.fin.strategies.Validity;
 import org.fin.strategies.StrategyBook;
 import org.fin.strategies.pairs.PairCandidate;
 import org.fin.strategies.pairs.PairTradingCalibration;
@@ -159,12 +160,12 @@ class BacktestTest {
      * 1 TotalEnergies contre 2 BNP : gain du deal = 0,91 × 1/3 − 0,91 × 2/3 = −0,30 %.
      */
     @Test
-    @DisplayName("Logge le gain du deal pondéré par les jambes, puis chaque jambe")
+    @DisplayName("Logge le gain du deal pondéré par les jambes et le motif de sortie, puis chaque jambe")
     void shouldLogClosedDealThenLegs() throws DataContextException {
         backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
 
         assertEquals(List.of(
-                "[BACKTEST] dealClosed entryDate=2024-05-31 id=FakeStrategy-1 legs=TTE.PA:LONG,BNP.PA:SHORT return=-0.30% graph=none",
+                "[BACKTEST] dealClosed entryDate=2024-05-31 id=FakeStrategy-1 legs=TTE.PA:LONG,BNP.PA:SHORT return=-0.30% reason=SELL_PRESSURE graph=none",
                 "[BACKTEST] legClosed entryDate=2024-05-31 id=FakeStrategy-1 instrument=TTE.PA side=LONG entry=108.65 exit=109.64 return=+0.91% graph=none",
                 "[BACKTEST] legClosed entryDate=2024-05-31 id=FakeStrategy-1 instrument=BNP.PA side=SHORT entry=108.65 exit=109.64 return=-0.91% graph=none"), logs.messages);
     }
@@ -281,8 +282,8 @@ class BacktestTest {
         }
 
         @Override
-        public boolean isStillValid(PairTradingCalibration calibration, DataContext history) {
-            return true;
+        public Validity validity(PairTradingCalibration calibration, DataContext history) {
+            return Validity.VALID;
         }
 
         @Override

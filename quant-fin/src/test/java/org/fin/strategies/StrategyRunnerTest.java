@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests de {@link StrategyRunner} avec une stratégie factice pilotée par β de la calibration :
- * β = 1 : invalide ; β = 2 : force 0,8 ; β = 3 : force 0,3 ; β = 4 : pression de sortie 0,9 (0,1 sinon).
+ * β = 1 : dérive ; β = 2 : force 0,8 ; β = 3 : force 0,3 ; β = 4 : pression de sortie 0,9 (0,1 sinon).
  * Seuils : entrée 0,5, sortie 0,7. Le contexte n'est lu que pour son instant courant.
  */
 @DisplayName("Exécution d'une stratégie sur son carnet")
@@ -131,14 +131,14 @@ class StrategyRunnerTest {
     }
 
     @Test
-    @DisplayName("Sort d'une position dont la relation ne tient plus, sans évaluer la pression")
+    @DisplayName("Sort d'une position dont la relation ne tient plus, avec sa cause et sans évaluer la pression")
     void shouldExitInvalidatedPosition() {
         book.open(position(1.0));
 
         runner.execute(new FixedTimeContext());
 
         assertEquals(1, exits.size());
-        assertEquals(ExitReason.INVALIDATED, exits.get(0).reason());
+        assertEquals(ExitReason.DRIFT, exits.get(0).reason());
         assertTrue(Double.isNaN(exits.get(0).sellPressure()));
     }
 
@@ -253,8 +253,8 @@ class StrategyRunnerTest {
         }
 
         @Override
-        public boolean isStillValid(PairTradingCalibration calibration, DataContext history) {
-            return calibration.beta() != 1.0;
+        public Validity validity(PairTradingCalibration calibration, DataContext history) {
+            return calibration.beta() == 1.0 ? Validity.DRIFT : Validity.VALID;
         }
 
         @Override

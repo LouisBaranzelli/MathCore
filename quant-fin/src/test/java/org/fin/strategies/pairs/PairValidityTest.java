@@ -1,6 +1,7 @@
 package org.fin.strategies.pairs;
 
 import org.fin.instruments.Indicator;
+import org.fin.strategies.Validity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,9 +15,7 @@ import org.series.timeserie.TimeFrame;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests de {@link PairValidity} avec α = 0, β = 1, σ = 1 et une demi-vie de 5 bougies :
@@ -40,66 +39,80 @@ class PairValidityTest {
     @ValueSource(doubles = {4.0, -4.0, 6.5})
     @DisplayName("Invalide dès que |z| du dernier spread atteint zStop")
     void shouldInvalidateOnBreakdown(double lastSpread) {
-        assertFalse(validity.isValid(calibration, y(0.5, -0.3, lastSpread), x(3)));
+        assertEquals(Validity.BREAKDOWN, validity.validity(calibration, y(0.5, -0.3, lastSpread), x(3)));
     }
 
     @Test
     @DisplayName("Reste valide juste sous zStop")
     void shouldStayValidBelowZStop() {
-        assertTrue(validity.isValid(calibration, y(0.5, -0.3, 3.9), x(3)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(0.5, -0.3, 3.9), x(3)));
     }
 
     /** 50 bougies = 10 demi-vies : encore valide ; spread alterné ±0,5, sans dérive. */
     @Test
     @DisplayName("Reste valide à l'âge maximal")
     void shouldStayValidAtMaxAge() {
-        assertTrue(validity.isValid(calibration, y(alternating(50)), x(50)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(alternating(50)), x(50)));
     }
 
     @Test
     @DisplayName("Invalide une calibration périmée")
     void shouldInvalidateWhenExpired() {
-        assertFalse(validity.isValid(calibration, y(alternating(51)), x(51)));
+        assertEquals(Validity.EXPIRED, validity.validity(calibration, y(alternating(51)), x(51)));
     }
 
     /** 10 bougies à +3σ : score ≈ 3,7 ≥ 3, alors que |z| reste sous 4. */
     @Test
     @DisplayName("Invalide un spread qui dérive depuis la calibration")
     void shouldInvalidateOnDrift() {
-        assertFalse(validity.isValid(calibration, y(constant(10, 3.0)), x(10)));
+        assertEquals(Validity.DRIFT, validity.validity(calibration, y(constant(10, 3.0)), x(10)));
+    }
+
+    /** 51 bougies à +4σ : les trois règles échouent. */
+    @Test
+    @DisplayName("Quand plusieurs règles échouent, la rupture passe avant la péremption et la dérive")
+    void shouldReportBreakdownFirst() {
+        assertEquals(Validity.BREAKDOWN, validity.validity(calibration, y(constant(51, 4.0)), x(51)));
+    }
+
+    /** 51 bougies à +3σ : périmée, et score de dérive au-dessus de 3. */
+    @Test
+    @DisplayName("Quand la calibration est périmée et a dérivé, la péremption est la cause donnée")
+    void shouldReportExpiryBeforeDrift() {
+        assertEquals(Validity.EXPIRED, validity.validity(calibration, y(constant(51, 3.0)), x(51)));
     }
 
     /** 10 bougies à +1,2σ : score ≈ 1,5. Rejeté par l'ancienne règle (seuil fixe 1σ), c'est du bruit pour un AR(1). */
     @Test
     @DisplayName("Tolère sur une fenêtre courte un écart compatible avec l'autocorrélation")
     void shouldTolerateShortWindowDeviation() {
-        assertTrue(validity.isValid(calibration, y(constant(10, 1.2)), x(10)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(constant(10, 1.2)), x(10)));
     }
 
     /** Même écart de 1,6σ : score ≈ 2,0 sur 10 bougies, ≈ 3,2 sur 50. Le seuil sur la moyenne se resserre avec m. */
     @Test
     @DisplayName("Tolère un écart persistant sur 10 bougies")
     void shouldToleratePersistentDeviationOnShortWindow() {
-        assertTrue(validity.isValid(calibration, y(constant(10, 1.6)), x(10)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(constant(10, 1.6)), x(10)));
     }
 
     @Test
     @DisplayName("Invalide le même écart persistant sur 50 bougies")
     void shouldInvalidatePersistentDeviationOnLongWindow() {
-        assertFalse(validity.isValid(calibration, y(constant(50, 1.6)), x(50)));
+        assertEquals(Validity.DRIFT, validity.validity(calibration, y(constant(50, 1.6)), x(50)));
     }
 
     /** 9 bougies = 1,8 demi-vie : trop tôt, la dérive n'est pas évaluée même avec un score ≈ 3,5. */
     @Test
     @DisplayName("N'évalue pas la dérive avant la fenêtre minimale")
     void shouldIgnoreDriftBeforeMinimalWindow() {
-        assertTrue(validity.isValid(calibration, y(constant(9, 3.0)), x(9)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(constant(9, 3.0)), x(9)));
     }
 
     @Test
     @DisplayName("Reste valide avec une dérive sous le seuil")
     void shouldStayValidWithSmallDrift() {
-        assertTrue(validity.isValid(calibration, y(constant(10, 0.5)), x(10)));
+        assertEquals(Validity.VALID, validity.validity(calibration, y(constant(10, 0.5)), x(10)));
     }
 
     /** Un seul point : la moyenne vaut le spread, son bruit vaut σ. */
@@ -129,13 +142,13 @@ class PairValidityTest {
     @Test
     @DisplayName("Rejette une calibration nulle")
     void shouldRejectNullCalibration() {
-        assertThrows(NullPointerException.class, () -> validity.isValid(null, y(0.5), x(1)));
+        assertThrows(NullPointerException.class, () -> validity.validity(null, y(0.5), x(1)));
     }
 
     @Test
     @DisplayName("Rejette des séries de tailles différentes")
     void shouldRejectSizeMismatch() {
-        assertThrows(IllegalArgumentException.class, () -> validity.isValid(calibration, y(0.5, 0.2), x(1)));
+        assertThrows(IllegalArgumentException.class, () -> validity.validity(calibration, y(0.5, 0.2), x(1)));
     }
 
     @ParameterizedTest(name = "zStop={0}, maxAge={1}, maxDrift={2}, minDrift={3}, minRemaining={4}")

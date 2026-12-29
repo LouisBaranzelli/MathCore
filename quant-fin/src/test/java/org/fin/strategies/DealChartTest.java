@@ -48,6 +48,12 @@ class DealChartTest {
         assertEquals(List.of("Vente@20.0", "Achat@30.0"), labels(panels.get(1)));
     }
 
+    @Test
+    @DisplayName("Le titre donne le motif de sortie")
+    void shouldShowExitReasonInTitle() {
+        assertEquals("Pairs LONG, sortie SELL_PRESSURE", DealChart.perLeg(deal(40, 50), CONTEXT).toJFreeChart().getTitle().getText());
+    }
+
     /** Deal dont l'entrée et la sortie s'exécutent sur les bougies de ces index. */
     private static ClosePosition<PairTradingCalibration> deal(int entry, int exit) {
         OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "Pairs", Side.LONG,
