@@ -190,7 +190,7 @@ class StrategyPerformanceTest {
         PairTradingCalibration calibration = new PairTradingCalibration(dependent, hedge, TimeFrame.D, 0.0, beta, 1.0, 5.0, 0L, 0.8);
         Map<Instrument, Double> prices = Map.of(dependent, dependentPrice, hedge, hedgePrice);
         List<FilledLeg> legs = calibration.legs(direction).stream()
-                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), leg.weight(), flat(leg.instrument(), day, prices.get(leg.instrument()))))
+                .map(leg -> new FilledLeg(leg.instrument(), leg.side(), leg.quantityRatio(), flat(leg.instrument(), day, prices.get(leg.instrument()))))
                 .toList();
         OpenPosition<PairTradingCalibration> position = new OpenPosition<>("p", "s", direction, legs, day(day), calibration);
         book.open(position);

@@ -23,7 +23,7 @@ public interface Calibration {
     Object key();
 
     /**
-     * Jambes à traiter pour prendre la relation dans le sens {@code direction}, avec leurs poids relatifs.
+     * Jambes à traiter pour prendre la relation dans le sens {@code direction}, avec leurs ratios de quantité.
      * Ex. paire, LONG spread : +1 dependent et −β hedge.
      */
     List<Leg> legs(Side direction);

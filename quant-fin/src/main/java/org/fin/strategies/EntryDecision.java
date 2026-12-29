@@ -14,7 +14,7 @@ import java.util.List;
  */
 public record EntryDecision<C extends Calibration>(Candidate<C> candidate, Side direction, double strength, long at) {
 
-    /** Jambes à exécuter, avec leurs poids relatifs. */
+    /** Jambes à exécuter, avec leurs ratios de quantité. */
     public List<Leg> legs() {
         return candidate.getCalibration().legs(direction);
     }

@@ -10,6 +10,7 @@ import org.fin.loading.DataLoader;
 import org.fin.loading.VectorDataLoader;
 import org.fin.strategies.Candidate;
 import org.fin.strategies.ClosePosition;
+import org.fin.strategies.FilledLeg;
 import org.fin.strategies.OpenPosition;
 import org.fin.strategies.Side;
 import org.fin.strategies.Strategy;
@@ -61,6 +62,17 @@ class BacktestTest {
         assertEquals(utc("2024-05-31"), deal.position().legs().getFirst().entry().timestamp()); // vendredi
         assertEquals(utc("2024-06-05"), deal.exitTime());
         assertEquals(utc("2024-06-04"), deal.exits().get(Stock.TTE).timestamp());
+    }
+
+    /** La stratégie factice calibre β = 2 : 1 TotalEnergies contre 2 BNP. */
+    @Test
+    @DisplayName("Exécute chaque jambe avec la quantité donnée par son ratio")
+    void shouldFillLegsWithQuantityRatios() throws DataContextException {
+        StrategyBook<PairTradingCalibration> book = backtest("2024-06-03", "2024-06-08", Stock.BNP, TimeFrame.D, null).execute(new FakeStrategy());
+
+        List<FilledLeg> legs = book.getClosePositions().getFirst().position().legs();
+        assertEquals(List.of(Stock.TTE, Stock.BNP), legs.stream().map(FilledLeg::instrument).toList());
+        assertEquals(List.of(1.0, 2.0), legs.stream().map(FilledLeg::quantity).toList());
     }
 
     @Test
@@ -198,7 +210,7 @@ class BacktestTest {
             screenSizes.add(history.getSize(history.getTimeFrames()[0]));
             long now = history.getCurrentTimestamp();
             Instrument other = history.getInstruments().stream().filter(instrument -> instrument != Stock.TTE).findFirst().orElseThrow();
-            return List.of(new PairCandidate(new PairTradingCalibration(Stock.TTE, other, history.getTimeFrames()[0], 0.0, 1.0, 1.0, 5.0, now, 0.8), now));
+            return List.of(new PairCandidate(new PairTradingCalibration(Stock.TTE, other, history.getTimeFrames()[0], 0.0, 2.0, 1.0, 5.0, now, 0.8), now));
         }
 
         @Override

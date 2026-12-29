@@ -1,12 +1,9 @@
 package org.fin.strategies;
 
-import org.fin.instruments.Instrument;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * Position ouverte sur une relation, avec ses jambes exécutées et la calibration figée au screen.
@@ -47,17 +44,15 @@ public record OpenPosition<C extends Calibration>(String id,
     }
 
     /**
-     * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : poids × prix d'entrée, rapporté à la somme
-     * sur les jambes. Le poids est un nombre d'actions, pas un montant (voir {@link Leg}) : le prix le convertit en
-     * argent investi. Une paire se répartit donc selon P(dependent) et |β|·P(hedge). Les poids viennent de
-     * {@code calibration}, pas des quantités exécutées, et portent la conversion entre devises : β est estimé sur les
-     * prix cotés, donc |β|·P(hedge) est dans l'unité de P(dependent).
+     * Part de {@code leg} dans le montant investi à l'entrée, entre 0 et 1 : quantité exécutée × prix d'entrée, rapporté
+     * à la somme sur les jambes. Les montants doivent être dans la même unité : c'est le cas si les quantités sont
+     * proportionnelles aux ratios de {@code calibration}, même entre devises, car β est estimé sur les prix cotés et
+     * |β|·P(hedge) est donc dans l'unité de P(dependent).
      *
      * @param leg jambe de cette position
      */
     public double entryShare(FilledLeg leg) {
-        Map<Instrument, Double> weights = calibration.legs(direction).stream().collect(Collectors.toMap(Leg::instrument, Leg::weight));
-        double total = legs.stream().mapToDouble(other -> weights.get(other.instrument()) * other.entry().close()).sum();
-        return weights.get(leg.instrument()) * leg.entry().close() / total;
+        double total = legs.stream().mapToDouble(other -> other.quantity() * other.entry().close()).sum();
+        return leg.quantity() * leg.entry().close() / total;
     }
 }
