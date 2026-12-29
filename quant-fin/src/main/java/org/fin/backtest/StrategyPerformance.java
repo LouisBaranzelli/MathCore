@@ -1,0 +1,227 @@
+package org.fin.backtest;
+
+import org.fin.candles.Candle;
+import org.fin.context.CandleTimeGrid;
+import org.fin.context.DataContext;
+import org.fin.indicators.AnnualizedSharpe;
+import org.fin.indicators.MarketSummary;
+import org.fin.strategies.ClosePosition;
+import org.fin.strategies.FilledLeg;
+import org.fin.strategies.OpenPosition;
+import org.fin.strategies.Side;
+import org.fin.strategies.StrategyBook;
+import org.math.vector.ArrayVector;
+import org.math.vector.SliceVector;
+import org.math.vector.Vector;
+import org.series.timegrid.SliceTimeGrid;
+import org.series.timegrid.TimeGrid;
+import org.series.timeserie.TimeFrame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.statistics.dependence.Correlation;
+
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Objects;
+
+/**
+ * Résume dans les logs la performance d'une stratégie dans le temps : les gains de tous les deals, clôturés ou encore
+ * ouverts, sont additionnés à chaque bougie, puis mesurés sur cette seule série. Les covariances entre deals sont donc
+ * prises en compte, contrairement à {@link DealPerformance}, où chaque deal est une observation.
+ * <p>
+ * Chaque deal reçoit le même montant, sans limite sur le nombre de deals ouverts ensemble : la mesure juge les signaux,
+ * pas un compte réel.
+ */
+public final class StrategyPerformance {
+
+    private static final Logger log = LoggerFactory.getLogger(StrategyPerformance.class);
+    private static final String LOG_TAG = "[STRATEGY PERFORMANCE]";
+
+    /** Deux gains, le minimum pour une variance d'échantillon. */
+    private static final int MIN_GAINS = 2;
+
+    private final DataContext context;
+    private final TimeFrame timeFrame;
+    private final TimeGrid grid;
+    /** Dernière bougie clôturée au début : sa clôture est le premier prix, son propre gain n'est pas mesuré. */
+    private final int base;
+    private final double amountPerDeal;
+    private final double costRate;
+
+    /** Par bougie, de {@code base + 1} à la dernière. */
+    private final double[] gains;
+    private final double[] openDeals;
+    private double totalCosts;
+
+    private StrategyPerformance(DataContext context, TimeFrame timeFrame, long start, double amountPerDeal, double costRate) {
+        CandleTimeGrid candleGrid = context.getTimeGrid(timeFrame);
+        this.context = context;
+        this.timeFrame = timeFrame;
+        this.grid = candleGrid.grid();
+        this.base = Math.max(0, candleGrid.lastClosedIndex(start));
+        this.amountPerDeal = amountPerDeal;
+        this.costRate = costRate;
+        this.gains = new double[grid.size() - 1 - base];
+        this.openDeals = new double[gains.length];
+    }
+
+    /**
+     * Logge, frais déduits et dans l'unité de {@code amountPerDeal} :
+     * <ul>
+     * <li>gain total et frais totaux ;</li>
+     * <li>Sharpe annualisé des gains par bougie (voir {@link AnnualizedSharpe}), les bougies sans deal comptant pour 0 ;</li>
+     * <li>perte maximale : plus forte baisse du gain cumulé depuis son plus haut, 0 au départ ;</li>
+     * <li>corrélation des gains avec les rendements du marché, moyenne des instruments du contexte comme dans
+     * {@link MarketSummary} ; NaN si l'une des deux séries est constante ;</li>
+     * <li>nombre moyen et maximal de deals ouverts ensemble ;</li>
+     * <li>capital de référence, fixe sur toute la période : nombre maximal de deals ouverts ensemble ×
+     * {@code amountPerDeal}, sans réinvestir les gains. Il n'est connu qu'après coup et ne sert qu'à exprimer en % le
+     * gain total (croissance) et la perte maximale, NaN sans deal. Il est sans effet sur le Sharpe.</li>
+     * </ul>
+     * {@code amountPerDeal} est réparti entre les jambes selon {@link OpenPosition#entryShare}, comme dans
+     * {@link ClosePosition#dealReturn()}. Les quantités restent fixes jusqu'à la sortie ; la variation du taux de change
+     * pendant le deal est ignorée.
+     * <p>
+     * Un deal est valorisé chaque jour à la clôture du contexte, y compris à l'entrée et à la sortie. Les frais d'entrée
+     * comptent à la première bougie portée, ceux de sortie à la bougie de sortie. Un deal encore ouvert est valorisé à
+     * la dernière clôture, sans frais de sortie.
+     *
+     * @param context       contexte d'une seule unité de temps, contenant les bougies d'entrée et de sortie des deals :
+     *                      le contexte complet du backtest, car un deal ouvert dès {@code start} l'est au prix de la
+     *                      bougie précédente
+     * @param start         début de la mesure, epoch secondes
+     * @param amountPerDeal montant investi par deal, toutes jambes comprises, &gt; 0
+     * @param costRate      frais par ordre, en fraction du montant de l'ordre (0,001 = 0,1 %), ≥ 0
+     * @throws IllegalArgumentException si un argument est invalide, ou si la bougie d'entrée ou de sortie d'un deal est
+     *                                  absente du contexte ou antérieure à la période mesurée,
+     *                                  ou diffère d'une jambe à l'autre
+     */
+    public static void logSummary(StrategyBook<?> book, DataContext context, long start, double amountPerDeal, double costRate) {
+        Objects.requireNonNull(book, "book must not be null");
+        Objects.requireNonNull(context, "context must not be null");
+        if (!(amountPerDeal > 0) || Double.isInfinite(amountPerDeal) || !(costRate >= 0) || Double.isInfinite(costRate)) {
+            log.error("{} invalidArgument reason=invalidAmountOrCost amountPerDeal={} costRate={}", LOG_TAG, amountPerDeal, costRate);
+            throw new IllegalArgumentException("amountPerDeal must be strictly positive and costRate positive, both finite");
+        }
+        TimeFrame[] timeFrames = context.getTimeFrames();
+        if (timeFrames.length != 1) {
+            log.error("{} invalidArgument reason=singleTimeFrameRequired timeFrames={}", LOG_TAG, Arrays.toString(timeFrames));
+            throw new IllegalArgumentException("the context must have exactly one time frame");
+        }
+        StrategyPerformance performance = new StrategyPerformance(context, timeFrames[0], start, amountPerDeal, costRate);
+        if (performance.gains.length < MIN_GAINS) {
+            log.warn("{} notEnoughCandles timeFrame={} gains={} required={}", LOG_TAG, timeFrames[0], performance.gains.length, MIN_GAINS);
+            return;
+        }
+        performance.measure(book);
+        performance.log(book);
+    }
+
+    /**
+     * Remplit le tableau des gains, date par date. Les positions encore ouvertes comptent aussi : sans elles, leurs
+     * pertes en cours disparaîtraient.
+     */
+    private void measure(StrategyBook<?> book) {
+        for (ClosePosition<?> deal : book.getClosePositions()) {
+            checkCandles(deal.position(), deal.position().legs().stream().map(FilledLeg::entry).toList());
+            checkCandles(deal.position(), deal.exits().values());
+        }
+        for (OpenPosition<?> position : book.getOpenPositions()) {
+            checkCandles(position, position.legs().stream().map(FilledLeg::entry).toList());
+        }
+        for (int i = base + 1; i < grid.size(); i++) {
+            for (ClosePosition<?> deal : book.getClosePositions()) {
+                long exit = deal.exits().values().iterator().next().timestamp();
+                if (grid.getTimeStamp(i) <= exit) {
+                    addDay(deal.position(), i);
+                }
+                if (grid.getTimeStamp(i) == exit) {
+                    addCost(deal.position(), i, i);
+                }
+            }
+            for (OpenPosition<?> position : book.getOpenPositions()) {
+                addDay(position, i);
+            }
+        }
+    }
+
+    /** Ajoute le gain de {@code position} entre les clôtures i − 1 et i, rien si elle n'est pas encore entrée à i − 1. */
+    private void addDay(OpenPosition<?> position, int i) {
+        long entry = position.legs().getFirst().entry().timestamp();
+        if (grid.getTimeStamp(i) <= entry) {
+            return;
+        }
+        openDeals[i - base - 1]++;
+        for (FilledLeg leg : position.legs()) {
+            double gain = quantity(position, leg) * (close(leg, i) - close(leg, i - 1));
+            gains[i - base - 1] += leg.side() == Side.LONG ? gain : -gain;
+        }
+        if (grid.getTimeStamp(i - 1) == entry) {
+            addCost(position, i - 1, i);
+        }
+    }
+
+    /** Frais des ordres passés sur toutes les jambes à la clôture {@code order}, comptés dans le gain de la bougie {@code i}. */
+    private void addCost(OpenPosition<?> position, int order, int i) {
+        double cost = costRate * position.legs().stream().mapToDouble(leg -> quantity(position, leg) * close(leg, order)).sum();
+        gains[i - base - 1] -= cost;
+        totalCosts += cost;
+    }
+
+    /** Nombre d'actions de {@code leg} : le montant du deal qui lui revient, divisé par le prix d'une action à l'entrée. */
+    private double quantity(OpenPosition<?> position, FilledLeg leg) {
+        double amountOnLeg = amountPerDeal * position.entryShare(leg);
+        return amountOnLeg / leg.entry().close();
+    }
+
+    private double close(FilledLeg leg, int i) {
+        return context.getCandleTimeSerie(leg.instrument(), timeFrame).getValue(i);
+    }
+
+    /** Vérifie que les bougies d'un même ordre, une par jambe, ont une seule date et que la période mesurée la contient. */
+    private void checkCandles(OpenPosition<?> position, Collection<Candle> candles) {
+        long date = candles.iterator().next().timestamp();
+        int index = grid.floorIndex(date);
+        if (index < base || grid.getTimeStamp(index) != date || candles.stream().anyMatch(candle -> candle.timestamp() != date)) {
+            log.error("{} invalidArgument reason=candleNotInPeriod position={} timeFrame={} candles={} firstCandle={}", LOG_TAG,
+                    position.id(), timeFrame, candles, Instant.ofEpochSecond(grid.getTimeStamp(base)));
+            throw new IllegalArgumentException("the legs of position " + position.id() + " must share one " + timeFrame
+                    + " candle of the measured period, but " + Instant.ofEpochSecond(date) + " is missing or differs between legs");
+        }
+    }
+
+    private void log(StrategyBook<?> book) {
+        Vector gainVector = new ArrayVector(gains);
+        Vector marketReturns = new SliceVector(MarketSummary.returns(context.getInstruments(), context, timeFrame), base, grid.size() - 1);
+        double sharpe = AnnualizedSharpe.of(gainVector, new SliceTimeGrid(grid, base, grid.size()));
+        log.info("{} strategySummary timeFrame={} firstCandle={} lastCandle={} closedDeals={} openDeals={} amountPerDeal={} costRatePct={} totalGain={} totalCosts={} sharpeAnnualized={} maxDrawdown={} marketCorrelation={}", LOG_TAG,
+                timeFrame, Instant.ofEpochSecond(grid.getTimeStamp(base + 1)), Instant.ofEpochSecond(grid.getTimeStamp(grid.size() - 1)),
+                book.getClosePositions().size(), book.getOpenPositions().size(), format("%.2f", amountPerDeal), format("%.3f", 100 * costRate),
+                format("%+.2f", Arrays.stream(gains).sum()), format("%.2f", totalCosts), format("%.3f", sharpe),
+                format("%.2f", maxDrawdown()), format("%.3f", Correlation.of(gainVector, marketReturns)));
+        double maxOpenDeals = Arrays.stream(openDeals).max().orElseThrow();
+        double capital = maxOpenDeals * amountPerDeal;
+        log.info("{} exposure meanOpenDeals={} maxOpenDeals={} capital={} growthPct={} maxDrawdownPct={}", LOG_TAG,
+                format("%.1f", Arrays.stream(openDeals).average().orElseThrow()), format("%.0f", maxOpenDeals), format("%.2f", capital),
+                format("%+.2f", 100 * Arrays.stream(gains).sum() / capital), format("%.2f", 100 * maxDrawdown() / capital));
+    }
+
+    /** Positive ou nulle. */
+    private double maxDrawdown() {
+        double cumulated = 0;
+        double peak = 0;
+        double drawdown = 0;
+        for (double gain : gains) {
+            cumulated += gain;
+            peak = Math.max(peak, cumulated);
+            drawdown = Math.max(drawdown, peak - cumulated);
+        }
+        return drawdown;
+    }
+
+    private static String format(String pattern, double value) {
+        return String.format(Locale.ROOT, pattern, value);
+    }
+}

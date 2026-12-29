@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +133,18 @@ class BacktestTest {
         assertEquals(5, grid.size());
         assertEquals(utc("2024-06-03"), grid.getTimeStamp(0));
         assertEquals(utc("2024-06-07"), grid.getTimeStamp(4));
+    }
+
+    /** Le premier deal est exécuté sur la bougie du 31 mai, antérieure à start. */
+    @ParameterizedTest(name = "TotalEnergies et {0} en {1}")
+    @CsvSource({"BNP, D", "AAPL, D", "BNP, HR", "AAPL, MI30", "BNP, WK"})
+    @DisplayName("Le contexte complet contient toutes les bougies nécessaires à la mesure de la performance")
+    void shouldExposeEveryDealCandle(Stock other, TimeFrame timeFrame) throws DataContextException {
+        Backtest<PairTradingCalibration> backtest = backtest("2024-06-03", "2024-06-29", other, timeFrame, null);
+        StrategyBook<PairTradingCalibration> book = backtest.execute(new FakeStrategy());
+
+        assertTrue(!book.getClosePositions().isEmpty());
+        assertDoesNotThrow(() -> StrategyPerformance.logSummary(book, backtest.getFullContext(), utc("2024-06-03"), 1000, 0.001));
     }
 
     @Test
