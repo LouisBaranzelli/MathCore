@@ -61,8 +61,13 @@ class DealPerformanceTest {
     void shouldLogSummary() {
         DealPerformance.logSummary(List.of(deal(101), deal(102), deal(106)));
 
-        assertEquals("[DEAL PERFORMANCE] dealSummary deals=3 timeFrame=D meanHoldingPeriods=2.0 meanReturnPct=+3.00 variancePct2=7.0000 sharpePerDeal=1.134",
-                collector.messages.getFirst());
+        assertEquals(List.of("""
+                [DEAL PERFORMANCE] dealSummary
+                  deals    deals=3 timeFrame=D meanHoldingPeriods=2.0
+                  result   meanReturnPct=+3.00 variancePct2=7.0000 sharpePerDeal=1.134
+                  exits    reason   BREAKDOWN DRIFT EXPIRED SELL_PRESSURE
+                           deals            0     0       0             3
+                           sharePct       0.0   0.0     0.0         100.0"""), collector.messages);
     }
 
     @Test
@@ -70,8 +75,7 @@ class DealPerformanceTest {
     void shouldLogNegativeSharpe() {
         DealPerformance.logSummary(List.of(deal(99), deal(97)));
 
-        assertEquals("[DEAL PERFORMANCE] dealSummary deals=2 timeFrame=D meanHoldingPeriods=2.0 meanReturnPct=-2.00 variancePct2=2.0000 sharpePerDeal=-1.414",
-                collector.messages.getFirst());
+        assertTrue(summary().contains("meanReturnPct=-2.00 variancePct2=2.0000 sharpePerDeal=-1.414"), summary());
     }
 
     @Test
@@ -87,7 +91,8 @@ class DealPerformanceTest {
     void shouldLogSingleDeal() {
         DealPerformance.logSummary(List.of(deal(102)));
 
-        assertEquals("[DEAL PERFORMANCE] dealSummary deals=1 timeFrame=D meanHoldingPeriods=2.0 meanReturnPct=+2.00", collector.messages.getFirst());
+        assertTrue(summary().contains("deals=1 timeFrame=D meanHoldingPeriods=2.0\n"), summary());
+        assertTrue(summary().contains("  result   meanReturnPct=+2.00\n"), summary());
     }
 
     @Test
@@ -95,27 +100,17 @@ class DealPerformanceTest {
     void shouldLogUndefinedSharpe() {
         DealPerformance.logSummary(List.of(deal(150), deal(150)));
 
-        assertEquals("[DEAL PERFORMANCE] dealSummary deals=2 timeFrame=D meanHoldingPeriods=2.0 meanReturnPct=+50.00 variancePct2=0.0000 sharpePerDeal=NaN",
-                collector.messages.getFirst());
+        assertTrue(summary().contains("meanReturnPct=+50.00 variancePct2=0.0000 sharpePerDeal=NaN"), summary());
     }
 
     @Test
-    @DisplayName("Logge le nombre et la part de chaque motif de sortie")
+    @DisplayName("Logge le nombre et la part de chaque motif de sortie, même jamais rencontré")
     void shouldLogExitReasonShares() {
         DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN), deal(102, ExitReason.BREAKDOWN), deal(103, ExitReason.DRIFT), deal(104, ExitReason.SELL_PRESSURE)));
 
-        assertEquals(List.of("[DEAL PERFORMANCE] exitReason reason=BREAKDOWN deals=2 sharePct=50.0",
-                "[DEAL PERFORMANCE] exitReason reason=DRIFT deals=1 sharePct=25.0",
-                "[DEAL PERFORMANCE] exitReason reason=EXPIRED deals=0 sharePct=0.0",
-                "[DEAL PERFORMANCE] exitReason reason=SELL_PRESSURE deals=1 sharePct=25.0"), collector.messages.subList(1, collector.messages.size()));
-    }
-
-    @Test
-    @DisplayName("Un motif de sortie jamais rencontré est loggé à 0 %")
-    void shouldLogMissingExitReason() {
-        DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN)));
-
-        assertEquals("[DEAL PERFORMANCE] exitReason reason=SELL_PRESSURE deals=0 sharePct=0.0", collector.messages.getLast());
+        assertTrue(summary().contains("reason   BREAKDOWN DRIFT EXPIRED SELL_PRESSURE\n"), summary());
+        assertTrue(summary().contains("deals            2     1       0             1\n"), summary());
+        assertTrue(summary().contains("sharePct      50.0  25.0     0.0          25.0"), summary());
     }
 
     @Test
@@ -130,7 +125,7 @@ class DealPerformanceTest {
     void shouldLogMeanHoldingPeriods() {
         DealPerformance.logSummary(List.of(deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-04T00:00"), deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-05T00:00")));
 
-        assertTrue(collector.messages.getFirst().contains("timeFrame=D meanHoldingPeriods=1.5 "), collector.messages.getFirst());
+        assertTrue(summary().contains("timeFrame=D meanHoldingPeriods=1.5\n"), summary());
     }
 
     /** Dates des bougies de TotalEnergies, en UTC : Paris est à UTC+2 en été, la bourse y cote de 9 h à 17 h 30. */
@@ -147,8 +142,7 @@ class DealPerformanceTest {
     void shouldCountQuotedPeriodsOnly(TimeFrame timeFrame, String entry, String exit, String expected) {
         DealPerformance.logSummary(List.of(deal(timeFrame, entry, exit)));
 
-        String message = "[DEAL PERFORMANCE] dealSummary deals=1 timeFrame=" + timeFrame + " meanHoldingPeriods=" + expected + ".0 meanReturnPct=+2.00";
-        assertEquals(message, collector.messages.getFirst());
+        assertTrue(summary().contains("deals=1 timeFrame=" + timeFrame + " meanHoldingPeriods=" + expected + ".0\n"), summary());
     }
 
     /** Le 4 juillet est férié à New York, pas à Paris. */
@@ -157,7 +151,11 @@ class DealPerformanceTest {
     void shouldSkipPeriodsMissingOnOneLeg() {
         DealPerformance.logSummary(List.of(pairDeal("2024-07-03T00:00", "2024-07-05T00:00")));
 
-        assertTrue(collector.messages.getFirst().contains("meanHoldingPeriods=1.0 "), collector.messages.getFirst());
+        assertTrue(summary().contains("meanHoldingPeriods=1.0\n"), summary());
+    }
+
+    private String summary() {
+        return collector.messages.getFirst();
     }
 
     /** Achat à 100 revendu à {@code exitPrice}, tenu deux séances. */

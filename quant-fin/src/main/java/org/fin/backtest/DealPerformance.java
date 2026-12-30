@@ -14,9 +14,12 @@ import org.slf4j.LoggerFactory;
 import org.statistics.descriptive.DescriptiveStatistics;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Résume dans les logs la performance d'une liste de deals clôturés, à partir de {@link ClosePosition#dealReturn()}.
@@ -36,7 +39,9 @@ public final class DealPerformance {
      * Le Sharpe est par deal : moyenne / écart-type, taux sans risque nul, non annualisé. Sous deux deals, la variance
      * n'est pas définie et n'est pas loggée ; à variance nulle, le Sharpe ne l'est pas non plus (NaN).
      * Les deals sont supposés tous du même time frame.
-     * Logge ensuite, pour chaque {@link ExitReason}, le nombre et la part (%) des deals sortis pour ce motif.
+     * Un tableau donne enfin, pour chaque {@link ExitReason}, le nombre et la part (%) des deals sortis pour ce motif. Un
+     * motif jamais rencontré y figure à 0 : son absence est une information.
+     * Le tout forme un seul message, une ligne par thème.
      */
     public static void logSummary(List<? extends ClosePosition<?>> deals) {
         Objects.requireNonNull(deals, "deals must not be null");
@@ -44,23 +49,39 @@ public final class DealPerformance {
             log.info("{} dealSummary deals=0", LOG_TAG);
             return;
         }
-        logReturns(deals);
-        logExitReasons(deals);
-    }
-
-    private static void logReturns(List<? extends ClosePosition<?>> deals) {
         Vector returnsPct = new ArrayVector(deals.stream().mapToDouble(deal -> 100 * deal.dealReturn()).toArray());
         double mean = DescriptiveStatistics.mean(returnsPct);
         TimeFrame timeFrame = deals.getFirst().position().calibration().timeFrame();
         double meanPeriods = deals.stream().mapToInt(DealPerformance::holdingPeriods).average().orElseThrow();
-        if (deals.size() == 1) {
-            log.info("{} dealSummary deals=1 timeFrame={} meanHoldingPeriods={} meanReturnPct={}", LOG_TAG, timeFrame, format("%.1f", meanPeriods), format("%+.2f", mean));
-            return;
-        }
+        log.info("""
+                        {} dealSummary
+                          deals    deals={} timeFrame={} meanHoldingPeriods={}
+                          result   meanReturnPct={}{}
+                          exits    reason   {}
+                                   deals    {}
+                                   sharePct {}""", LOG_TAG,
+                deals.size(), timeFrame, format("%.1f", meanPeriods),
+                format("%+.2f", mean), deals.size() == 1 ? "" : dispersion(returnsPct, mean),
+                exitColumns(ExitReason::name),
+                exitColumns(reason -> String.valueOf(count(deals, reason))),
+                exitColumns(reason -> format("%.1f", 100.0 * count(deals, reason) / deals.size())));
+    }
+
+    private static String dispersion(Vector returnsPct, double mean) {
         double variance = DescriptiveStatistics.variance(returnsPct);
         double sharpe = variance == 0 ? Double.NaN : mean / Math.sqrt(variance);
-        log.info("{} dealSummary deals={} timeFrame={} meanHoldingPeriods={} meanReturnPct={} variancePct2={} sharpePerDeal={}", LOG_TAG,
-                deals.size(), timeFrame, format("%.1f", meanPeriods), format("%+.2f", mean), format("%.4f", variance), format("%.3f", sharpe));
+        return " variancePct2=" + format("%.4f", variance) + " sharpePerDeal=" + format("%.3f", sharpe);
+    }
+
+    /** Une colonne par motif de sortie, alignée à droite sur le nom du motif. */
+    private static String exitColumns(Function<ExitReason, String> value) {
+        return Arrays.stream(ExitReason.values())
+                .map(reason -> String.format("%" + Math.max(5, reason.name().length()) + "s", value.apply(reason)))
+                .collect(Collectors.joining(" "));
+    }
+
+    private static long count(List<? extends ClosePosition<?>> deals, ExitReason reason) {
+        return deals.stream().filter(deal -> deal.reason() == reason).count();
     }
 
     /**
@@ -79,14 +100,6 @@ public final class DealPerformance {
                 .map(instrument -> new CandleTimeGrid(AlignerService.getExpectedGrid(instrument, timeFrame, entry - margin, exit + margin), timeFrame))
                 .toList()).grid();
         return grid.floorIndex(exit) - grid.floorIndex(entry);
-    }
-
-    /** Un motif jamais rencontré est loggé à 0 % : son absence est une information. */
-    private static void logExitReasons(List<? extends ClosePosition<?>> deals) {
-        for (ExitReason reason : ExitReason.values()) {
-            long count = deals.stream().filter(deal -> deal.reason() == reason).count();
-            log.info("{} exitReason reason={} deals={} sharePct={}", LOG_TAG, reason, count, format("%.1f", 100.0 * count / deals.size()));
-        }
     }
 
     private static String format(String pattern, double value) {
