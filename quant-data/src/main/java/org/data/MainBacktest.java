@@ -12,8 +12,10 @@ import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.instruments.Zone;
 import org.fin.strategies.StrategyBook;
+import org.fin.strategies.pairs.PairReliability;
 import org.fin.strategies.pairs.PairTradingCalibration;
 import org.fin.strategies.pairs.PairTradingStrategy;
+import org.fin.strategies.pairs.PairValidity;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.imputation.ImputationStrategy;
@@ -21,6 +23,7 @@ import org.series.imputation.LastObservationCarriedForwardStrategy;
 import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.statistics.modelselection.InformationCriterion;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -33,12 +36,12 @@ public class MainBacktest {
     private static final String LOG_TAG = "[MAIN BACKTEST]";
 
     // --- Paramètres du backtest ---
-    private static final String START_DATE = "2025-01-02";
+    private static final String START_DATE = "2022-01-02";
     /** Dernier jour du backtest, inclus. */
-    private static final String END_DATE = "2026-06-30";
+    private static final String END_DATE = "2024-01-02";
     private static final TimeFrame TIME_FRAME = TimeFrame.D;
     private static final Zone ZONE = Zone.EUROPE;
-    private static final Field FIELD = Field.OIL_GAS_CONSUMABLE_FUELS;
+    private static final Field FIELD = Field.BANKS;
 
     // --- Mesure de la performance, sans effet sur les décisions ---
     /** Montant investi dans chaque deal, toutes jambes comprises. */
@@ -61,6 +64,15 @@ public class MainBacktest {
                 ZONE, FIELD, TIME_FRAME, START_DATE, END_DATE, instruments);
         // Avant le chargement : un domaine de moins de deux actions est refusé tout de suite.
         PairTradingStrategy strategy = new PairTradingStrategy(instruments);
+        strategy = new PairTradingStrategy(
+                instruments,
+                0.01,                             // significance : ADF à 1 %
+                InformationCriterion.BIC,
+                PairTradingStrategy.DEFAULT_ENTRY_Z_SCORE,
+                PairTradingStrategy.DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
+                PairTradingStrategy.DEFAULT_CONTROL_SHARE,
+                new PairReliability(),
+                new PairValidity());                    // minRemainingHalfLives
 
         CsvInstrumentDataBase csv = new CsvInstrumentDataBase(CSV_DIRECTORY);
         YahooFinanceLoader yahoo = new YahooFinanceLoader(csv, csv);

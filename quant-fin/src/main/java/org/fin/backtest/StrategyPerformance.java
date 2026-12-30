@@ -196,11 +196,11 @@ public final class StrategyPerformance {
         Vector gainVector = new ArrayVector(gains);
         Vector marketReturns = new SliceVector(MarketSummary.returns(context.getInstruments(), context, timeFrame), base, grid.size() - 1);
         double sharpe = AnnualizedSharpe.of(gainVector, new SliceTimeGrid(grid, base, grid.size()));
-        log.info("{} strategySummary timeFrame={} firstCandle={} lastCandle={} closedDeals={} openDeals={} amountPerDeal={} costRatePct={} totalGain={} totalCosts={} sharpeAnnualized={} maxDrawdown={} marketCorrelation={}", LOG_TAG,
+        log.info("{} strategySummary timeFrame={} firstCandle={} lastCandle={}\nclosedDeals={} openDeals={} amountPerDeal={} costRatePct={} totalGain={} totalCosts={}\nsharpeAnnualized={} maxDrawdown={} peak={} marketCorrelation={}", LOG_TAG,
                 timeFrame, Instant.ofEpochSecond(grid.getTimeStamp(base + 1)), Instant.ofEpochSecond(grid.getTimeStamp(grid.size() - 1)),
                 book.getClosePositions().size(), book.getOpenPositions().size(), format("%.2f", amountPerDeal), format("%.3f", 100 * costRate),
                 format("%+.2f", Arrays.stream(gains).sum()), format("%.2f", totalCosts), format("%.3f", sharpe),
-                format("%.2f", maxDrawdown()), format("%.3f", Correlation.of(gainVector, marketReturns)));
+                format("%.2f", maxDrawdown()), format("%.2f", peak()), format("%.3f", Correlation.of(gainVector, marketReturns)));
         double maxOpenDeals = Arrays.stream(openDeals).max().orElseThrow();
         double capital = maxOpenDeals * amountPerDeal;
         log.info("{} exposure meanOpenDeals={} maxOpenDeals={} capital={} growthPct={} maxDrawdownPct={}", LOG_TAG,
@@ -219,6 +219,16 @@ public final class StrategyPerformance {
             drawdown = Math.max(drawdown, peak - cumulated);
         }
         return drawdown;
+    }
+
+    private double peak() {
+        double cumulated = 0;
+        double peak = 0;
+        for (double gain : gains) {
+            cumulated += gain;
+            peak = Math.max(peak, cumulated);
+        }
+        return peak;
     }
 
     private static String format(String pattern, double value) {
