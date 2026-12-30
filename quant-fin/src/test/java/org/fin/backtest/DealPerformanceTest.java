@@ -64,10 +64,10 @@ class DealPerformanceTest {
         assertEquals(List.of("""
                 [DEAL PERFORMANCE] dealSummary
                   deals    deals=3 timeFrame=D meanHoldingPeriods=2.0
-                  result   meanReturnPct=+3.00 variancePct2=7.0000 sharpePerDeal=1.134
-                  exits    reason   BREAKDOWN DRIFT EXPIRED SELL_PRESSURE
-                           deals            0     0       0             3
-                           sharePct       0.0   0.0     0.0         100.0"""), collector.messages);
+                  result   meanReturnPct=+3.00% variancePct2=7.0000 sharpePerDeal=1.134
+                  exits    reason   BREAKDOWN  DRIFT EXPIRED SELL_PRESSURE
+                           deals            0      0       0             3
+                           sharePct      0.0%   0.0%    0.0%        100.0%"""), collector.messages);
     }
 
     @Test
@@ -75,7 +75,7 @@ class DealPerformanceTest {
     void shouldLogNegativeSharpe() {
         DealPerformance.logSummary(List.of(deal(99), deal(97)));
 
-        assertTrue(summary().contains("meanReturnPct=-2.00 variancePct2=2.0000 sharpePerDeal=-1.414"), summary());
+        assertTrue(summary().contains("meanReturnPct=-2.00% variancePct2=2.0000 sharpePerDeal=-1.414"), summary());
     }
 
     @Test
@@ -92,7 +92,7 @@ class DealPerformanceTest {
         DealPerformance.logSummary(List.of(deal(102)));
 
         assertTrue(summary().contains("deals=1 timeFrame=D meanHoldingPeriods=2.0\n"), summary());
-        assertTrue(summary().contains("  result   meanReturnPct=+2.00\n"), summary());
+        assertTrue(summary().contains("  result   meanReturnPct=+2.00%\n"), summary());
     }
 
     @Test
@@ -100,7 +100,7 @@ class DealPerformanceTest {
     void shouldLogUndefinedSharpe() {
         DealPerformance.logSummary(List.of(deal(150), deal(150)));
 
-        assertTrue(summary().contains("meanReturnPct=+50.00 variancePct2=0.0000 sharpePerDeal=NaN"), summary());
+        assertTrue(summary().contains("meanReturnPct=+50.00% variancePct2=0.0000 sharpePerDeal=NaN"), summary());
     }
 
     @Test
@@ -108,9 +108,9 @@ class DealPerformanceTest {
     void shouldLogExitReasonShares() {
         DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN), deal(102, ExitReason.BREAKDOWN), deal(103, ExitReason.DRIFT), deal(104, ExitReason.SELL_PRESSURE)));
 
-        assertTrue(summary().contains("reason   BREAKDOWN DRIFT EXPIRED SELL_PRESSURE\n"), summary());
-        assertTrue(summary().contains("deals            2     1       0             1\n"), summary());
-        assertTrue(summary().contains("sharePct      50.0  25.0     0.0          25.0"), summary());
+        assertTrue(summary().contains("reason   BREAKDOWN  DRIFT EXPIRED SELL_PRESSURE\n"), summary());
+        assertTrue(summary().contains("deals            2      1       0             1\n"), summary());
+        assertTrue(summary().contains("sharePct     50.0%  25.0%    0.0%         25.0%"), summary());
     }
 
     @Test

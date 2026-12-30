@@ -46,4 +46,24 @@ class AnnualizedSharpeTest {
         assertThrows(IllegalArgumentException.class,
                 () -> AnnualizedSharpe.of(new ArrayVector(new double[]{1}), new IrregularTimeGrid(new long[]{0, DAY})));
     }
+
+    /** 3 rendements en 3 jours : 1 / années = 365,25 / 3 = 121,75, plus 6² / (2 × 3) = 6. */
+    @Test
+    @DisplayName("L'erreur standard dépend de la durée et du Sharpe")
+    void shouldComputeStandardError() {
+        assertEquals(Math.sqrt(121.75), AnnualizedSharpe.standardError(0, GRID), 1e-9);
+        assertEquals(Math.sqrt(127.75), AnnualizedSharpe.standardError(-6, GRID), 1e-9);
+    }
+
+    @Test
+    @DisplayName("L'erreur standard d'un Sharpe non défini ne l'est pas non plus")
+    void shouldPropagateUndefinedSharpe() {
+        assertTrue(Double.isNaN(AnnualizedSharpe.standardError(Double.NaN, GRID)));
+    }
+
+    @Test
+    @DisplayName("L'erreur standard refuse une grille de moins de deux rendements")
+    void shouldRejectShortGrid() {
+        assertThrows(IllegalArgumentException.class, () -> AnnualizedSharpe.standardError(1, new IrregularTimeGrid(new long[]{0, DAY})));
+    }
 }

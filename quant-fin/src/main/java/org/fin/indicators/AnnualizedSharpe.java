@@ -38,8 +38,28 @@ public final class AnnualizedSharpe {
         if (variance == 0) {
             return Double.NaN;
         }
-        double years = (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0)) / SECONDS_PER_YEAR;
-        double returnsPerYear = returns.size() / years;
+        double returnsPerYear = returns.size() / years(grid);
         return DescriptiveStatistics.mean(returns) / Math.sqrt(variance) * Math.sqrt(returnsPerYear);
+    }
+
+    /**
+     * Erreur standard asymptotique du Sharpe annualisé (Lo, 2002) : √(1 / années + sharpe² / (2 × rendements)). Le premier
+     * terme domine : allonger la période la réduit, raffiner l'unité de temps presque pas. Suppose des rendements
+     * indépendants et gaussiens ; des queues épaisses ou une autocorrélation positive la font sous-estimer l'erreur.
+     *
+     * @param sharpe résultat de {@link #of} sur la même {@code grid}
+     * @return NaN si {@code sharpe} l'est
+     */
+    public static double standardError(double sharpe, TimeGrid grid) {
+        Objects.requireNonNull(grid, "grid must not be null");
+        if (grid.size() < 3) {
+            log.error("{} invalidArgument reason=gridTooShort dates={}", LOG_TAG, grid.size());
+            throw new IllegalArgumentException("at least three dates are required, for two returns");
+        }
+        return Math.sqrt(1 / years(grid) + sharpe * sharpe / (2 * (grid.size() - 1)));
+    }
+
+    private static double years(TimeGrid grid) {
+        return (grid.getTimeStamp(grid.size() - 1) - grid.getTimeStamp(0)) / SECONDS_PER_YEAR;
     }
 }

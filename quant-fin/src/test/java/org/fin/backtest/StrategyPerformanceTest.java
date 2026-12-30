@@ -73,6 +73,8 @@ class StrategyPerformanceTest {
      * Total : +100, −50, −100, +100. Moyenne 12,5, variance 10 625, 4 gains en 8 jours soit 182,625 par an :
      * Sharpe 0,12127 × 13,514 ≈ 1,639. Cumul 100, 50, −50, 50 : perte maximale 150. Deals ouverts : 1, 2, 1, 1,
      * donc un capital de 2 × 1 000 : croissance 50 / 2 000 et perte maximale 150 / 2 000. Plus haut du cumul : 100.
+     * Erreur standard du Sharpe : √(365,25 / 8 + 1,639² / 8) = 6,782. Une tranche par gain : écart-type 103,08,
+     * t = 12,5 / (103,08 / √4) = 0,24.
      * Rendements du marché : +5, −2,27, −5, +10,32 %, de corrélation 0,950 avec les gains.
      */
     @Test
@@ -85,13 +87,14 @@ class StrategyPerformanceTest {
 
         assertEquals(List.of("""
                 [STRATEGY PERFORMANCE] strategySummary
-                  period   timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z
-                  deals    closedDeals=1 openDeals=1 meanOpenDeals=1.3 maxOpenDeals=2
-                  capital  amountPerDeal=1000.00 capital=2000.00
-                  result   totalGain=+50.00 growthPct=+2.50 totalCosts=0.00 costRatePct=0.000
-                  risk     sharpeAnnualized=1.639 maxDrawdown=150.00 maxDrawdownPct=7.50 peak=100.00 marketCorrelation=0.950
-                  gains    from 2024-12-20 2024-12-23 2024-12-24 2024-12-27
-                           gain    +100.00     -50.00    -100.00    +100.00"""), collector.messages);
+                  period     timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z
+                  deals      closedDeals=1 openDeals=1 meanOpenDeals=1.3 maxOpenDeals=2 amountPerDeal=1000.00
+                  backtest   maxBudget=2000.00 totalGain=+50.00 totalGainPct=+2.50% totalCosts=0.00 costRatePct=0.000%
+                  drawdown   maxDrawdown=150.00 budgetPct=7.50% gainPct=300.0% peak=100.00
+                  sharpe     sharpeAnnualized=1.639 low=-5.143 high=8.421 confidencePct=68% marketCorrelation=0.950
+                  stability  verdict=UNSTABLE tStat=0.24 meanGain=+12.50 stdGain=103.08 positiveSlices=2/4
+                  gains      from 2024-12-20 2024-12-23 2024-12-24 2024-12-27
+                             gain    +100.00     -50.00    -100.00    +100.00"""), collector.messages);
     }
 
     /**
@@ -110,8 +113,39 @@ class StrategyPerformanceTest {
 
         assertTrue(summary().contains("totalGain=+110.00 "), summary());
         assertTrue(summary().endsWith("""
-                  gains    from 2024-12-11 2024-12-12 2024-12-13 2024-12-16 2024-12-17 2024-12-18 2024-12-19 2024-12-20 2024-12-23 2024-12-24
-                           gain     +10.00     +20.00     -10.00      +0.00     -20.00     +50.00     -10.00      +0.00     +60.00     +10.00""".indent(2).stripTrailing()), summary());
+                  gains      from 2024-12-11 2024-12-12 2024-12-13 2024-12-16 2024-12-17 2024-12-18 2024-12-19 2024-12-20 2024-12-23 2024-12-24
+                             gain     +10.00     +20.00     -10.00      +0.00     -20.00     +50.00     -10.00      +0.00     +60.00     +10.00""".indent(2).stripTrailing()), summary());
+    }
+
+    @Test
+    @DisplayName("Sans bénéfice, la perte maximale n'a pas de part du gain")
+    void shouldNotDivideDrawdownByLoss() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.SHORT, 19, 100, 50), 23, 105, 50);
+
+        StrategyPerformance.logSummary(book, context(), START, 1000, 0);
+
+        assertTrue(summary().contains("totalGain=-50.00 "), summary());
+        assertTrue(summary().contains("maxDrawdown=100.00 budgetPct=10.00% gainPct=n/a "), summary());
+    }
+
+    /**
+     * 10 TotalEnergies achetées à 100, quatre gains d'une tranche chacun. Gains 10, 10, 10, −10 : moyenne 5,
+     * écart-type 10, t = 1. Gains 10, 20, 10, 20 : t = 15 / (5,774 / 2) = 5,20. Gains −10, −20, −10, −20 : l'opposé.
+     */
+    @ParameterizedTest(name = "clôtures {0}, {1}, {2}, {3} : {4}")
+    @CsvSource({
+            "101, 102, 103, 102, UNCERTAIN tStat=1.00",
+            "101, 103, 104, 106, STABLE tStat=5.20",
+            "99, 97, 96, 94, UNSTABLE tStat=-5.20"})
+    @DisplayName("Conclut sur la stabilité d'après le t des tranches")
+    void shouldGiveStabilityVerdict(double first, double second, double third, double fourth, String expected) {
+        DataContext context = SyntheticContexts.of(Map.of(Stock.TTE, new ArrayVector(new double[]{100, first, second, third, fourth}),
+                Stock.BNP, new ArrayVector(BNP)));
+        open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50);
+
+        StrategyPerformance.logSummary(book, context, START, 1000, 0);
+
+        assertTrue(summary().contains("verdict=" + expected + " "), summary());
     }
 
     /** Entrées de 1 000 et 1 000, sortie de 1 050 : frais 1 + 1 + 1,05. Le deal ouvert ne paie pas de sortie. */
@@ -123,7 +157,7 @@ class StrategyPerformanceTest {
 
         StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
 
-        assertTrue(summary().contains("totalGain=+46.95 growthPct=+2.35 totalCosts=3.05 costRatePct=0.100"), summary());
+        assertTrue(summary().contains("totalGain=+46.95 totalGainPct=+2.35% totalCosts=3.05 costRatePct=0.100%"), summary());
     }
 
     /**
@@ -170,9 +204,10 @@ class StrategyPerformanceTest {
         StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
 
         assertTrue(summary().contains("meanOpenDeals=0.0 maxOpenDeals=0"), summary());
-        assertTrue(summary().contains("capital=0.00"), summary());
-        assertTrue(summary().contains("totalGain=+0.00 growthPct=NaN totalCosts=0.00"), summary());
-        assertTrue(summary().contains("sharpeAnnualized=NaN maxDrawdown=0.00 maxDrawdownPct=NaN peak=0.00 marketCorrelation=NaN"), summary());
+        assertTrue(summary().contains("maxBudget=0.00 totalGain=+0.00 totalGainPct=NaN totalCosts=0.00"), summary());
+        assertTrue(summary().contains("maxDrawdown=0.00 budgetPct=NaN gainPct=n/a peak=0.00"), summary());
+        assertTrue(summary().contains("sharpeAnnualized=NaN low=NaN high=NaN confidencePct=68% marketCorrelation=NaN"), summary());
+        assertTrue(summary().contains("verdict=n/a tStat=NaN meanGain=+0.00 stdGain=0.00 positiveSlices=0/4"), summary());
     }
 
     /** Le 21 est un samedi, le 18 précède le contexte, le 19 précède une mesure commencée le 23. */

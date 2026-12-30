@@ -61,10 +61,10 @@ public final class DealPerformance {
                                    deals    {}
                                    sharePct {}""", LOG_TAG,
                 deals.size(), timeFrame, format("%.1f", meanPeriods),
-                format("%+.2f", mean), deals.size() == 1 ? "" : dispersion(returnsPct, mean),
+                formatPct("%+.2f", mean), deals.size() == 1 ? "" : dispersion(returnsPct, mean),
                 exitColumns(ExitReason::name),
                 exitColumns(reason -> String.valueOf(count(deals, reason))),
-                exitColumns(reason -> format("%.1f", 100.0 * count(deals, reason) / deals.size())));
+                exitColumns(reason -> formatPct("%.1f", 100.0 * count(deals, reason) / deals.size())));
     }
 
     private static String dispersion(Vector returnsPct, double mean) {
@@ -73,10 +73,10 @@ public final class DealPerformance {
         return " variancePct2=" + format("%.4f", variance) + " sharpePerDeal=" + format("%.3f", sharpe);
     }
 
-    /** Une colonne par motif de sortie, alignée à droite sur le nom du motif. */
+    /** Une colonne par motif de sortie, alignée à droite, assez large pour le nom du motif et pour « 100.0% ». */
     private static String exitColumns(Function<ExitReason, String> value) {
         return Arrays.stream(ExitReason.values())
-                .map(reason -> String.format("%" + Math.max(5, reason.name().length()) + "s", value.apply(reason)))
+                .map(reason -> String.format("%" + Math.max(6, reason.name().length()) + "s", value.apply(reason)))
                 .collect(Collectors.joining(" "));
     }
 
@@ -104,5 +104,10 @@ public final class DealPerformance {
 
     private static String format(String pattern, double value) {
         return String.format(Locale.ROOT, pattern, value);
+    }
+
+    /** Avec le signe %, sauf pour NaN. */
+    private static String formatPct(String pattern, double pct) {
+        return Double.isNaN(pct) ? "NaN" : format(pattern, pct) + "%";
     }
 }
