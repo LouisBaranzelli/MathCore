@@ -19,6 +19,7 @@ import org.series.timeserie.TimeFrame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.statistics.dependence.Correlation;
+import org.statistics.descriptive.DescriptiveStatistics;
 
 import java.time.Instant;
 import java.util.Arrays;
@@ -46,6 +47,10 @@ public final class StrategyPerformance {
 
     /** Nombre de tranches de la période dans le tableau des gains. */
     private static final int GAIN_SLICES = 10;
+
+    /** Seuils du t des tranches : sous le premier, instable ; à partir du second, stable. */
+    private static final double UNSTABLE_BELOW = 1;
+    private static final double STABLE_FROM = 2;
 
     private final DataContext context;
     private final TimeFrame timeFrame;
@@ -75,17 +80,19 @@ public final class StrategyPerformance {
     /**
      * Logge en un seul message, une ligne par thème, frais déduits et dans l'unité de {@code amountPerDeal} :
      * <ul>
-     * <li>gain total et frais totaux ;</li>
-     * <li>Sharpe annualisé des gains par bougie (voir {@link AnnualizedSharpe}), les bougies sans deal comptant pour 0 ;</li>
-     * <li>perte maximale : plus forte baisse du gain cumulé depuis son plus haut, 0 au départ ;</li>
-     * <li>plus haut du gain cumulé ({@code peak}), 0 au départ ;</li>
-     * <li>corrélation des gains avec les rendements du marché, moyenne des instruments du contexte comme dans
-     * {@link MarketSummary} ; NaN si l'une des deux séries est constante ;</li>
-     * <li>nombre moyen et maximal de deals ouverts ensemble ;</li>
-     * <li>capital de référence, fixe sur toute la période : nombre maximal de deals ouverts ensemble ×
-     * {@code amountPerDeal}, sans réinvestir les gains. Il n'est connu qu'après coup et ne sert qu'à exprimer en % le
-     * gain total (croissance) et la perte maximale, NaN sans deal. Il est sans effet sur le Sharpe.</li>
-     * <li>tableau des gains : la période découpée en 10 tranches de même nombre de bougies, à une près (une par bougie
+     * <li>{@code deals} : nombre de deals, et nombre moyen et maximal de deals ouverts ensemble. Le rendement et la durée
+     * par deal sont dans {@link DealPerformance} ;</li>
+     * <li>{@code backtest} : le budget maximal {@code maxBudget} est le nombre maximal de deals ouverts ensemble ×
+     * {@code amountPerDeal}, fixe sur toute la période, sans réinvestir les gains. Il n'est connu qu'après coup et sert à
+     * exprimer en % le gain total et la perte maximale, NaN sans deal ;</li>
+     * <li>{@code drawdown} : plus forte baisse du gain cumulé depuis son plus haut, 0 au départ, en montant, en % du
+     * budget et en % du gain total (n/a si ce gain n'est pas positif), et plus haut du gain cumulé ({@code peak}) ;</li>
+     * <li>{@code sharpe} : Sharpe annualisé des gains par bougie (voir {@link AnnualizedSharpe}), les bougies sans deal
+     * comptant pour 0, et fourchette de ± une {@linkplain AnnualizedSharpe#standardError erreur standard}, soit une
+     * confiance d'environ 68 %. Corrélation des gains avec les rendements du marché, moyenne des instruments du contexte
+     * comme dans {@link MarketSummary}, NaN si l'une des deux séries est constante ;</li>
+     * <li>{@code stability} : voir {@link #verdict}, sur les gains des tranches du tableau ;</li>
+     * <li>{@code gains} : la période découpée en 10 tranches de même nombre de bougies, à une près (une par bougie
      * s'il y en a moins de 10), avec la date de début et le gain de chacune. Les gains étant comptés bougie par bougie,
      * une perte tombe dans la tranche où elle a lieu, pas dans celle de la clôture du deal.</li>
      * </ul>
@@ -204,26 +211,51 @@ public final class StrategyPerformance {
     private void log(StrategyBook<?> book) {
         Vector gainVector = new ArrayVector(gains);
         Vector marketReturns = new SliceVector(MarketSummary.returns(context.getInstruments(), context, timeFrame), base, grid.size() - 1);
-        double sharpe = AnnualizedSharpe.of(gainVector, new SliceTimeGrid(grid, base, grid.size()));
+        TimeGrid measured = new SliceTimeGrid(grid, base, grid.size());
+        double sharpe = AnnualizedSharpe.of(gainVector, measured);
+        double sharpeError = AnnualizedSharpe.standardError(sharpe, measured);
         double totalGain = Arrays.stream(gains).sum();
+        double maxDrawdown = maxDrawdown();
         double meanOpenDeals = Arrays.stream(openDeals).average().orElseThrow();
         double maxOpenDeals = Arrays.stream(openDeals).max().orElseThrow();
-        double capital = maxOpenDeals * amountPerDeal;
+        double maxBudget = maxOpenDeals * amountPerDeal;
+        Vector slices = new ArrayVector(IntStream.range(0, sliceCount()).mapToDouble(this::sliceGain).toArray());
+        double meanSlice = DescriptiveStatistics.mean(slices);
+        double stdSlice = Math.sqrt(DescriptiveStatistics.variance(slices));
+        double tStat = meanSlice / (stdSlice / Math.sqrt(slices.size()));
         log.info("""
                         {} strategySummary
-                          period   timeFrame={} firstCandle={} lastCandle={}
-                          deals    closedDeals={} openDeals={} meanOpenDeals={} maxOpenDeals={}
-                          capital  amountPerDeal={} capital={}
-                          result   totalGain={} growthPct={} totalCosts={} costRatePct={}
-                          risk     sharpeAnnualized={} maxDrawdown={} maxDrawdownPct={} peak={} marketCorrelation={}
-                          gains    from {}
-                                   gain {}""", LOG_TAG,
+                          period     timeFrame={} firstCandle={} lastCandle={}
+                          deals      closedDeals={} openDeals={} meanOpenDeals={} maxOpenDeals={} amountPerDeal={}
+                          backtest   maxBudget={} totalGain={} totalGainPct={} totalCosts={} costRatePct={}
+                          drawdown   maxDrawdown={} budgetPct={} gainPct={} peak={}
+                          sharpe     sharpeAnnualized={} low={} high={} confidencePct=68% marketCorrelation={}
+                          stability  verdict={} tStat={} meanGain={} stdGain={} positiveSlices={}/{}
+                          gains      from {}
+                                     gain {}""", LOG_TAG,
                 timeFrame, Instant.ofEpochSecond(grid.getTimeStamp(base + 1)), Instant.ofEpochSecond(grid.getTimeStamp(grid.size() - 1)),
-                book.getClosePositions().size(), book.getOpenPositions().size(), format("%.1f", meanOpenDeals), format("%.0f", maxOpenDeals),
-                format("%.2f", amountPerDeal), format("%.2f", capital),
-                format("%+.2f", totalGain), format("%+.2f", 100 * totalGain / capital), format("%.2f", totalCosts), format("%.3f", 100 * costRate),
-                format("%.3f", sharpe), format("%.2f", maxDrawdown()), format("%.2f", 100 * maxDrawdown() / capital), format("%.2f", peak()),
-                format("%.3f", Correlation.of(gainVector, marketReturns)), sliceStarts(), sliceGains());
+                book.getClosePositions().size(), book.getOpenPositions().size(), format("%.1f", meanOpenDeals), format("%.0f", maxOpenDeals), format("%.2f", amountPerDeal),
+                format("%.2f", maxBudget), format("%+.2f", totalGain), formatPct("%+.2f", 100 * totalGain / maxBudget), format("%.2f", totalCosts), formatPct("%.3f", 100 * costRate),
+                format("%.2f", maxDrawdown), formatPct("%.2f", 100 * maxDrawdown / maxBudget), totalGain > 0 ? formatPct("%.1f", 100 * maxDrawdown / totalGain) : "n/a", format("%.2f", peak()),
+                format("%.3f", sharpe), format("%.3f", sharpe - sharpeError), format("%.3f", sharpe + sharpeError), format("%.3f", Correlation.of(gainVector, marketReturns)),
+                verdict(tStat), format("%.2f", tStat), format("%+.2f", meanSlice), format("%.2f", stdSlice),
+                IntStream.range(0, slices.size()).filter(slice -> slices.getValue(slice) > 0).count(), slices.size(),
+                sliceStarts(), sliceGains());
+    }
+
+    /**
+     * Le t compare le gain moyen des tranches à son erreur standard : moyenne / (écart-type / √tranches). Contrairement à
+     * moyenne / écart-type, il ne dépend presque pas du nombre de tranches. Sous 1, le gain moyen ne se distingue pas du
+     * hasard ou est négatif ; à partir de 2, il est improbable qu'il soit dû au hasard.
+     */
+    private static String verdict(double tStat) {
+        if (Double.isNaN(tStat)) {
+            return "n/a";
+        }
+        if (tStat < UNSTABLE_BELOW) {
+            return "UNSTABLE";
+        }
+        return tStat < STABLE_FROM ? "UNCERTAIN" : "STABLE";
     }
 
     /** Date (UTC) de la première bougie de chaque tranche, une colonne par tranche. */
@@ -236,8 +268,12 @@ public final class StrategyPerformance {
     /** Somme des gains par bougie de chaque tranche, alignée sous {@link #sliceStarts()}. */
     private String sliceGains() {
         return IntStream.range(0, sliceCount())
-                .mapToObj(slice -> format("%+10.2f", Arrays.stream(gains, sliceStart(slice), sliceStart(slice + 1)).sum()))
+                .mapToObj(slice -> format("%+10.2f", sliceGain(slice)))
                 .collect(Collectors.joining(" "));
+    }
+
+    private double sliceGain(int slice) {
+        return Arrays.stream(gains, sliceStart(slice), sliceStart(slice + 1)).sum();
     }
 
     /** Une tranche a au moins une bougie. */
@@ -275,5 +311,10 @@ public final class StrategyPerformance {
 
     private static String format(String pattern, double value) {
         return String.format(Locale.ROOT, pattern, value);
+    }
+
+    /** Avec le signe %, sauf pour NaN. */
+    private static String formatPct(String pattern, double pct) {
+        return Double.isNaN(pct) ? "NaN" : format(pattern, pct) + "%";
     }
 }
