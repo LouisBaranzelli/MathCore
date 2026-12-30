@@ -72,7 +72,7 @@ class StrategyPerformanceTest {
      * 10 TotalEnergies du 19 au 23 : +100, −50. 20 BNP depuis le 20, encore ouvertes : 0, −100, +100.
      * Total : +100, −50, −100, +100. Moyenne 12,5, variance 10 625, 4 gains en 8 jours soit 182,625 par an :
      * Sharpe 0,12127 × 13,514 ≈ 1,639. Cumul 100, 50, −50, 50 : perte maximale 150. Deals ouverts : 1, 2, 1, 1,
-     * donc un capital de 2 × 1 000 : croissance 50 / 2 000 et perte maximale 150 / 2 000.
+     * donc un capital de 2 × 1 000 : croissance 50 / 2 000 et perte maximale 150 / 2 000. Plus haut du cumul : 100.
      * Rendements du marché : +5, −2,27, −5, +10,32 %, de corrélation 0,950 avec les gains.
      */
     @Test
@@ -83,9 +83,35 @@ class StrategyPerformanceTest {
 
         StrategyPerformance.logSummary(book, context(), START, 1000, 0);
 
-        assertEquals(List.of(
-                "[STRATEGY PERFORMANCE] strategySummary timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z closedDeals=1 openDeals=1 amountPerDeal=1000.00 costRatePct=0.000 totalGain=+50.00 totalCosts=0.00 sharpeAnnualized=1.639 maxDrawdown=150.00 marketCorrelation=0.950",
-                "[STRATEGY PERFORMANCE] exposure meanOpenDeals=1.3 maxOpenDeals=2 capital=2000.00 growthPct=+2.50 maxDrawdownPct=7.50"), collector.messages);
+        assertEquals(List.of("""
+                [STRATEGY PERFORMANCE] strategySummary
+                  period   timeFrame=D firstCandle=2024-12-20T00:00:00Z lastCandle=2024-12-27T00:00:00Z
+                  deals    closedDeals=1 openDeals=1 meanOpenDeals=1.3 maxOpenDeals=2
+                  capital  amountPerDeal=1000.00 capital=2000.00
+                  result   totalGain=+50.00 growthPct=+2.50 totalCosts=0.00 costRatePct=0.000
+                  risk     sharpeAnnualized=1.639 maxDrawdown=150.00 maxDrawdownPct=7.50 peak=100.00 marketCorrelation=0.950
+                  gains    from 2024-12-20 2024-12-23 2024-12-24 2024-12-27
+                           gain    +100.00     -50.00    -100.00    +100.00"""), collector.messages);
+    }
+
+    /**
+     * 10 TotalEnergies achetées le 10, encore ouvertes : 11 gains du 11 au 27, donc 9 tranches d'une bougie et une
+     * dernière de deux (−20 le 24, +30 le 27).
+     */
+    @Test
+    @DisplayName("Découpe la période en 10 tranches dont la somme est le gain total")
+    void shouldSplitGainsIntoTenSlices() {
+        double[] tte = {100, 101, 103, 102, 102, 100, 105, 104, 104, 110, 108, 111};
+        double[] bnp = {50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50};
+        DataContext context = SyntheticContexts.of(Map.of(Stock.TTE, new ArrayVector(tte), Stock.BNP, new ArrayVector(bnp)));
+        open(Stock.TTE, Stock.BNP, 0, Side.LONG, 10, 100, 50);
+
+        StrategyPerformance.logSummary(book, context, day(11), 1000, 0);
+
+        assertTrue(summary().contains("totalGain=+110.00 "), summary());
+        assertTrue(summary().endsWith("""
+                  gains    from 2024-12-11 2024-12-12 2024-12-13 2024-12-16 2024-12-17 2024-12-18 2024-12-19 2024-12-20 2024-12-23 2024-12-24
+                           gain     +10.00     +20.00     -10.00      +0.00     -20.00     +50.00     -10.00      +0.00     +60.00     +10.00""".indent(2).stripTrailing()), summary());
     }
 
     /** Entrées de 1 000 et 1 000, sortie de 1 050 : frais 1 + 1 + 1,05. Le deal ouvert ne paie pas de sortie. */
@@ -97,7 +123,7 @@ class StrategyPerformanceTest {
 
         StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
 
-        assertTrue(summary().contains("costRatePct=0.100 totalGain=+46.95 totalCosts=3.05 "), summary());
+        assertTrue(summary().contains("totalGain=+46.95 growthPct=+2.35 totalCosts=3.05 costRatePct=0.100"), summary());
     }
 
     /**
@@ -143,8 +169,10 @@ class StrategyPerformanceTest {
     void shouldLogEmptyBook() {
         StrategyPerformance.logSummary(book, context(), START, 1000, 0.001);
 
-        assertTrue(summary().contains("totalGain=+0.00 totalCosts=0.00 sharpeAnnualized=NaN maxDrawdown=0.00 marketCorrelation=NaN"), summary());
-        assertEquals("[STRATEGY PERFORMANCE] exposure meanOpenDeals=0.0 maxOpenDeals=0 capital=0.00 growthPct=NaN maxDrawdownPct=NaN", collector.messages.getLast());
+        assertTrue(summary().contains("meanOpenDeals=0.0 maxOpenDeals=0"), summary());
+        assertTrue(summary().contains("capital=0.00"), summary());
+        assertTrue(summary().contains("totalGain=+0.00 growthPct=NaN totalCosts=0.00"), summary());
+        assertTrue(summary().contains("sharpeAnnualized=NaN maxDrawdown=0.00 maxDrawdownPct=NaN peak=0.00 marketCorrelation=NaN"), summary());
     }
 
     /** Le 21 est un samedi, le 18 précède le contexte, le 19 précède une mesure commencée le 23. */
