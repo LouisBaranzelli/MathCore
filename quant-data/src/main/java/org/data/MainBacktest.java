@@ -86,7 +86,7 @@ public class MainBacktest {
 
         log.info("{} backtestCompleted closedPositions={} openPositions={}", LOG_TAG,
                 book.getClosePositions().size(), book.getOpenPositions().size());
-        DealPerformance.logSummary(book.getClosePositions());
+        DealPerformance.logSummary(book.getClosePositions(), AMOUNT_PER_DEAL);
         StrategyPerformance.logSummary(book, backtest.getFullContext(), start, AMOUNT_PER_DEAL, COST_RATE);
     }
 }
