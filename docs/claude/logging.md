@@ -13,7 +13,7 @@ private static final String LOG_TAG = "[MY CLASS]";
 
 ## Format des messages
 
-- En anglais, sur une seule ligne.
+- En anglais, sur une seule ligne. Exception : un bilan de fin de run peut tenir en un seul message de plusieurs lignes, une par thème.
 - Toujours `"{} camelCaseEvent key={} key={}"` avec `LOG_TAG` en premier argument.
 - Pas de `if (log.isDebugEnabled())` autour d'arguments simples.
 

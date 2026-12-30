@@ -25,6 +25,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Résume dans les logs la performance d'une stratégie dans le temps : les gains de tous les deals, clôturés ou encore
@@ -41,6 +43,9 @@ public final class StrategyPerformance {
 
     /** Deux gains, le minimum pour une variance d'échantillon. */
     private static final int MIN_GAINS = 2;
+
+    /** Nombre de tranches de la période dans le tableau des gains. */
+    private static final int GAIN_SLICES = 10;
 
     private final DataContext context;
     private final TimeFrame timeFrame;
@@ -68,17 +73,21 @@ public final class StrategyPerformance {
     }
 
     /**
-     * Logge, frais déduits et dans l'unité de {@code amountPerDeal} :
+     * Logge en un seul message, une ligne par thème, frais déduits et dans l'unité de {@code amountPerDeal} :
      * <ul>
      * <li>gain total et frais totaux ;</li>
      * <li>Sharpe annualisé des gains par bougie (voir {@link AnnualizedSharpe}), les bougies sans deal comptant pour 0 ;</li>
      * <li>perte maximale : plus forte baisse du gain cumulé depuis son plus haut, 0 au départ ;</li>
+     * <li>plus haut du gain cumulé ({@code peak}), 0 au départ ;</li>
      * <li>corrélation des gains avec les rendements du marché, moyenne des instruments du contexte comme dans
      * {@link MarketSummary} ; NaN si l'une des deux séries est constante ;</li>
      * <li>nombre moyen et maximal de deals ouverts ensemble ;</li>
      * <li>capital de référence, fixe sur toute la période : nombre maximal de deals ouverts ensemble ×
      * {@code amountPerDeal}, sans réinvestir les gains. Il n'est connu qu'après coup et ne sert qu'à exprimer en % le
      * gain total (croissance) et la perte maximale, NaN sans deal. Il est sans effet sur le Sharpe.</li>
+     * <li>tableau des gains : la période découpée en 10 tranches de même nombre de bougies, à une près (une par bougie
+     * s'il y en a moins de 10), avec la date de début et le gain de chacune. Les gains étant comptés bougie par bougie,
+     * une perte tombe dans la tranche où elle a lieu, pas dans celle de la clôture du deal.</li>
      * </ul>
      * {@code amountPerDeal} est réparti entre les jambes selon {@link OpenPosition#entryShare}, comme dans
      * {@link ClosePosition#dealReturn()}. Les quantités restent fixes jusqu'à la sortie ; la variation du taux de change
@@ -196,16 +205,49 @@ public final class StrategyPerformance {
         Vector gainVector = new ArrayVector(gains);
         Vector marketReturns = new SliceVector(MarketSummary.returns(context.getInstruments(), context, timeFrame), base, grid.size() - 1);
         double sharpe = AnnualizedSharpe.of(gainVector, new SliceTimeGrid(grid, base, grid.size()));
-        log.info("{} strategySummary timeFrame={} firstCandle={} lastCandle={}\nclosedDeals={} openDeals={} amountPerDeal={} costRatePct={} totalGain={} totalCosts={}\nsharpeAnnualized={} maxDrawdown={} peak={} marketCorrelation={}", LOG_TAG,
-                timeFrame, Instant.ofEpochSecond(grid.getTimeStamp(base + 1)), Instant.ofEpochSecond(grid.getTimeStamp(grid.size() - 1)),
-                book.getClosePositions().size(), book.getOpenPositions().size(), format("%.2f", amountPerDeal), format("%.3f", 100 * costRate),
-                format("%+.2f", Arrays.stream(gains).sum()), format("%.2f", totalCosts), format("%.3f", sharpe),
-                format("%.2f", maxDrawdown()), format("%.2f", peak()), format("%.3f", Correlation.of(gainVector, marketReturns)));
+        double totalGain = Arrays.stream(gains).sum();
+        double meanOpenDeals = Arrays.stream(openDeals).average().orElseThrow();
         double maxOpenDeals = Arrays.stream(openDeals).max().orElseThrow();
         double capital = maxOpenDeals * amountPerDeal;
-        log.info("{} exposure meanOpenDeals={} maxOpenDeals={} capital={} growthPct={} maxDrawdownPct={}", LOG_TAG,
-                format("%.1f", Arrays.stream(openDeals).average().orElseThrow()), format("%.0f", maxOpenDeals), format("%.2f", capital),
-                format("%+.2f", 100 * Arrays.stream(gains).sum() / capital), format("%.2f", 100 * maxDrawdown() / capital));
+        log.info("""
+                        {} strategySummary
+                          period   timeFrame={} firstCandle={} lastCandle={}
+                          deals    closedDeals={} openDeals={} meanOpenDeals={} maxOpenDeals={}
+                          capital  amountPerDeal={} capital={}
+                          result   totalGain={} growthPct={} totalCosts={} costRatePct={}
+                          risk     sharpeAnnualized={} maxDrawdown={} maxDrawdownPct={} peak={} marketCorrelation={}
+                          gains    from {}
+                                   gain {}""", LOG_TAG,
+                timeFrame, Instant.ofEpochSecond(grid.getTimeStamp(base + 1)), Instant.ofEpochSecond(grid.getTimeStamp(grid.size() - 1)),
+                book.getClosePositions().size(), book.getOpenPositions().size(), format("%.1f", meanOpenDeals), format("%.0f", maxOpenDeals),
+                format("%.2f", amountPerDeal), format("%.2f", capital),
+                format("%+.2f", totalGain), format("%+.2f", 100 * totalGain / capital), format("%.2f", totalCosts), format("%.3f", 100 * costRate),
+                format("%.3f", sharpe), format("%.2f", maxDrawdown()), format("%.2f", 100 * maxDrawdown() / capital), format("%.2f", peak()),
+                format("%.3f", Correlation.of(gainVector, marketReturns)), sliceStarts(), sliceGains());
+    }
+
+    /** Date (UTC) de la première bougie de chaque tranche, une colonne par tranche. */
+    private String sliceStarts() {
+        return IntStream.range(0, sliceCount())
+                .mapToObj(slice -> Instant.ofEpochSecond(grid.getTimeStamp(base + 1 + sliceStart(slice))).toString().substring(0, 10))
+                .collect(Collectors.joining(" "));
+    }
+
+    /** Somme des gains par bougie de chaque tranche, alignée sous {@link #sliceStarts()}. */
+    private String sliceGains() {
+        return IntStream.range(0, sliceCount())
+                .mapToObj(slice -> format("%+10.2f", Arrays.stream(gains, sliceStart(slice), sliceStart(slice + 1)).sum()))
+                .collect(Collectors.joining(" "));
+    }
+
+    /** Une tranche a au moins une bougie. */
+    private int sliceCount() {
+        return Math.min(GAIN_SLICES, gains.length);
+    }
+
+    /** Indice dans {@code gains} du début de la tranche ; les tailles diffèrent d'une bougie au plus. */
+    private int sliceStart(int slice) {
+        return slice * gains.length / sliceCount();
     }
 
     /** Positive ou nulle. */
