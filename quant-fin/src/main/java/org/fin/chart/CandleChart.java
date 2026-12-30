@@ -188,7 +188,7 @@ public final class CandleChart {
         JFreeChart chart = toJFreeChart();
         Files.createDirectories(file.toAbsolutePath().getParent());
         ChartUtils.saveChartAsPNG(file.toFile(), chart, width, height);
-        log.info("{} saveCompleted file={} panels={} width={} height={}", LOG_TAG, file, panels.size(), width, height);
+        log.debug("{} saveCompleted file={} panels={} width={} height={}", LOG_TAG, file, panels.size(), width, height);
     }
 
     /**

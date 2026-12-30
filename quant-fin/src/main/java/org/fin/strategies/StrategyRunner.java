@@ -93,7 +93,7 @@ public final class StrategyRunner<C extends Calibration> {
                 added++;
             }
         }
-        log.info("{} screenCompleted screened={} added={}", LOG_TAG, screened.size(), added);
+        log.debug("{} screenCompleted screened={} added={}", LOG_TAG, screened.size(), added);
         return added;
     }
 
