@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Vérifie la numérotation des combinaisons et le choix d'un minimum sur un plateau. */
-@DisplayName("Recherche sur grille maison")
-class OptimizerMaisonTest {
+@DisplayName("Recherche d'un plateau sur grille")
+class PlateauOptimizerTest {
 
     // Grille 2 x 3, soit 6 combinaisons
     private static final List<Vector> GRID = List.of(ArrayVector.of(3.0, 4.0), ArrayVector.of(1.0, 2.0, 3.0));
@@ -27,7 +27,7 @@ class OptimizerMaisonTest {
     @CsvSource({"0, 3, 1", "1, 4, 1", "2, 3, 2", "3, 4, 2", "4, 3, 3", "5, 4, 3"})
     @DisplayName("Passe du numéro à la combinaison et inversement")
     void shouldConvertBothWays(int n, double first, double second) {
-        OptimizerMaison optimizer = new OptimizerMaison(GRID, 0.30);
+        PlateauOptimizer optimizer = new PlateauOptimizer(GRID, 0.30);
 
         assertEquals(ArrayVector.of(first, second), optimizer.getArgument(n));
         assertEquals(n, optimizer.getIndex(ArrayVector.of(first, second)));
@@ -36,7 +36,7 @@ class OptimizerMaisonTest {
     @Test
     @DisplayName("Refuse le numéro d'une combinaison hors de la grille")
     void shouldRejectUnknownValue() {
-        assertThrows(IllegalArgumentException.class, () -> new OptimizerMaison(GRID, 0.30).getIndex(ArrayVector.of(3.5, 1.0)));
+        assertThrows(IllegalArgumentException.class, () -> new PlateauOptimizer(GRID, 0.30).getIndex(ArrayVector.of(3.5, 1.0)));
     }
 
     @Test
@@ -44,7 +44,7 @@ class OptimizerMaisonTest {
     void shouldEvaluateEachCombinationOnce() {
         List<Vector> evaluated = new ArrayList<>();
 
-        new OptimizerMaison(GRID, 0.30).optimize(arg -> {
+        new PlateauOptimizer(GRID, 0.30).optimize(arg -> {
             evaluated.add(arg);
             return 1.0;
         });
@@ -60,8 +60,8 @@ class OptimizerMaisonTest {
         Map<Double, Double> costs = Map.of(3.0, -0.40, 4.0, -0.50, 5.0, -0.50, 6.0, 0.10, 7.0, -0.80);
         List<Vector> grid = List.of(ArrayVector.of(3.0, 4.0, 5.0, 6.0, 7.0));
 
-        assertEquals(ArrayVector.of(4.0), new OptimizerMaison(grid, 0.30).optimize(arg -> costs.get(arg.getValue(0))));
-        assertNull(new OptimizerMaison(grid, 0.10).optimize(arg -> costs.get(arg.getValue(0))));
+        assertEquals(ArrayVector.of(4.0), new PlateauOptimizer(grid, 0.30).optimize(arg -> costs.get(arg.getValue(0))));
+        assertNull(new PlateauOptimizer(grid, 0.10).optimize(arg -> costs.get(arg.getValue(0))));
     }
 
     // Le coût ne dépend que du second paramètre : -1, -1 puis -10, isolé
@@ -70,7 +70,7 @@ class OptimizerMaisonTest {
     void shouldCheckNeighborsOfEveryParameter() {
         Map<Double, Double> costs = Map.of(1.0, -1.0, 2.0, -1.0, 3.0, -10.0);
 
-        Vector best = new OptimizerMaison(GRID, 0.30).optimize(arg -> costs.get(arg.getValue(1)));
+        Vector best = new PlateauOptimizer(GRID, 0.30).optimize(arg -> costs.get(arg.getValue(1)));
 
         assertEquals(ArrayVector.of(3.0, 1.0), best);
     }
@@ -82,6 +82,6 @@ class OptimizerMaisonTest {
     void shouldRejectNonFiniteCost(double cost) {
         Map<Double, Double> costs = Map.of(1.0, -1.0, 2.0, cost, 3.0, -1.0);
 
-        assertNull(new OptimizerMaison(List.of(ArrayVector.of(1.0, 2.0, 3.0)), 0.30).optimize(arg -> costs.get(arg.getValue(0))));
+        assertNull(new PlateauOptimizer(List.of(ArrayVector.of(1.0, 2.0, 3.0)), 0.30).optimize(arg -> costs.get(arg.getValue(0))));
     }
 }
