@@ -42,12 +42,14 @@ public class MainBacktest {
     private static final TimeFrame TIME_FRAME = TimeFrame.D;
     private static final Zone ZONE = Zone.EUROPE;
     private static final Field FIELD = Field.BANKS;
+    /** Seuil de la p-value du test de cointégration (ADF). */
+    static final double SIGNIFICANCE = 0.01;
 
     // --- Mesure de la performance, sans effet sur les décisions ---
     /** Montant investi dans chaque deal, toutes jambes comprises. */
-    private static final double AMOUNT_PER_DEAL = 1_000;
+    static final double AMOUNT_PER_DEAL = 1_000;
     /** Frais par ordre, en fraction du montant de l'ordre (0,001 = 0,1 %). Hypothèse à remplacer par le tarif du courtier. */
-    private static final double COST_RATE = 0.001;
+    static final double COST_RATE = 0.001;
 
     // --- Dossiers ---
     private static final Path CSV_DIRECTORY = Path.of("C:\\Users\\baran\\Documents\\csv_files");
@@ -55,32 +57,16 @@ public class MainBacktest {
     private static final Path CHART_DIRECTORY = Path.of("C:\\Users\\baran\\Documents\\backtest_charts");
 
     public static void main(String[] args) throws DataContextException {
-        long start = TimeTools.fromDayStringToLong(START_DATE, ZoneIdEnum.UTC);
-        // Minuit UTC du lendemain : la bougie D du dernier jour est alors clôturée.
-        long end = TimeTools.fromDayStringToLong(END_DATE, ZoneIdEnum.UTC) + Duration.ofDays(1).toSeconds();
-
-        List<Instrument> instruments = InstrumentService.findByFieldAndZone(FIELD, ZONE);
+        long start = start();
+        List<Instrument> instruments = instruments();
         log.info("{} backtestStart zone={} field={} timeFrame={} start={} end={} instruments={}", LOG_TAG,
                 ZONE, FIELD, TIME_FRAME, START_DATE, END_DATE, instruments);
         // Avant le chargement : un domaine de moins de deux actions est refusé tout de suite.
-        PairTradingStrategy strategy = new PairTradingStrategy(instruments);
-        strategy = new PairTradingStrategy(
-                instruments,
-                0.01,                             // significance : ADF à 1 %
-                InformationCriterion.BIC,
-                PairTradingStrategy.DEFAULT_ENTRY_Z_SCORE,
-                PairTradingStrategy.DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
-                PairTradingStrategy.DEFAULT_CONTROL_SHARE,
-                new PairReliability(),
-                new PairValidity());                    // minRemainingHalfLives
+        PairTradingStrategy strategy = new PairTradingStrategy(instruments, SIGNIFICANCE, InformationCriterion.BIC,
+                PairTradingStrategy.DEFAULT_ENTRY_Z_SCORE, PairTradingStrategy.DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,
+                PairTradingStrategy.DEFAULT_CONTROL_SHARE, new PairReliability(), new PairValidity());
 
-        CsvInstrumentDataBase csv = new CsvInstrumentDataBase(CSV_DIRECTORY);
-        YahooFinanceLoader yahoo = new YahooFinanceLoader(csv, csv);
-        // Cinq jours : assez pour prolonger un prix sur un week-end de Pâques.
-        ImputationStrategy imputation = new LastObservationCarriedForwardStrategy(Duration.ofDays(5).toSeconds(), 0.0);
-
-        Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
-                instruments, TIME_FRAME, CHART_DIRECTORY);
+        Backtest<PairTradingCalibration> backtest = load(instruments, CHART_DIRECTORY);
         StrategyBook<PairTradingCalibration> book = backtest.execute(strategy);
         MarketSummary.logSummary(instruments, backtest.getTradingContext());
 
@@ -88,5 +74,24 @@ public class MainBacktest {
                 book.getClosePositions().size(), book.getOpenPositions().size());
         DealPerformance.logSummary(book.getClosePositions());
         StrategyPerformance.logSummary(book, backtest.getFullContext(), start, AMOUNT_PER_DEAL, COST_RATE);
+    }
+
+    static List<Instrument> instruments() {
+        return InstrumentService.findByFieldAndZone(FIELD, ZONE);
+    }
+
+    static long start() {
+        return TimeTools.fromDayStringToLong(START_DATE, ZoneIdEnum.UTC);
+    }
+
+    /** Charge les données de la période ; {@code chartDirectory} null pour ne pas enregistrer de graphiques. */
+    static Backtest<PairTradingCalibration> load(List<Instrument> instruments, Path chartDirectory) throws DataContextException {
+        // Minuit UTC du lendemain : la bougie D du dernier jour est alors clôturée.
+        long end = TimeTools.fromDayStringToLong(END_DATE, ZoneIdEnum.UTC) + Duration.ofDays(1).toSeconds();
+        CsvInstrumentDataBase csv = new CsvInstrumentDataBase(CSV_DIRECTORY);
+        YahooFinanceLoader yahoo = new YahooFinanceLoader(csv, csv);
+        // Cinq jours : assez pour prolonger un prix sur un week-end de Pâques.
+        ImputationStrategy imputation = new LastObservationCarriedForwardStrategy(Duration.ofDays(5).toSeconds(), 0.0);
+        return new Backtest<>(start(), end, imputation, List.of(csv, yahoo), instruments, TIME_FRAME, chartDirectory);
     }
 }

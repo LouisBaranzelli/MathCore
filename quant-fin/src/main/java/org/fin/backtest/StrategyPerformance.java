@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -115,6 +116,22 @@ public final class StrategyPerformance {
      *                                  ou diffère d'une jambe à l'autre
      */
     public static void logSummary(StrategyBook<?> book, DataContext context, long start, double amountPerDeal, double costRate) {
+        measured(book, context, start, amountPerDeal, costRate).ifPresent(performance -> performance.log(book));
+    }
+
+    /**
+     * Sharpe annualisé, frais déduits : le {@code sharpeAnnualized} de {@link #logSummary}, avec les mêmes arguments et
+     * les mêmes exceptions. Sert de critère pour comparer des réglages.
+     *
+     * @return NaN s'il n'est pas défini : gains constants (aucun deal) ou moins de deux gains
+     */
+    public static double sharpe(StrategyBook<?> book, DataContext context, long start, double amountPerDeal, double costRate) {
+        return measured(book, context, start, amountPerDeal, costRate).map(StrategyPerformance::sharpe).orElse(Double.NaN);
+    }
+
+    /** Vérifie les arguments et remplit les gains ; vide s'il y a trop peu de bougies. */
+    private static Optional<StrategyPerformance> measured(StrategyBook<?> book, DataContext context, long start,
+                                                          double amountPerDeal, double costRate) {
         Objects.requireNonNull(book, "book must not be null");
         Objects.requireNonNull(context, "context must not be null");
         if (!(amountPerDeal > 0) || Double.isInfinite(amountPerDeal) || !(costRate >= 0) || Double.isInfinite(costRate)) {
@@ -129,10 +146,19 @@ public final class StrategyPerformance {
         StrategyPerformance performance = new StrategyPerformance(context, timeFrames[0], start, amountPerDeal, costRate);
         if (performance.gains.length < MIN_GAINS) {
             log.warn("{} notEnoughCandles timeFrame={} gains={} required={}", LOG_TAG, timeFrames[0], performance.gains.length, MIN_GAINS);
-            return;
+            return Optional.empty();
         }
         performance.measure(book);
-        performance.log(book);
+        return Optional.of(performance);
+    }
+
+    private double sharpe() {
+        return AnnualizedSharpe.of(new ArrayVector(gains), measuredGrid());
+    }
+
+    /** Dates des gains, précédées de la clôture de base. */
+    private TimeGrid measuredGrid() {
+        return new SliceTimeGrid(grid, base, grid.size());
     }
 
     /**
@@ -211,9 +237,8 @@ public final class StrategyPerformance {
     private void log(StrategyBook<?> book) {
         Vector gainVector = new ArrayVector(gains);
         Vector marketReturns = new SliceVector(MarketSummary.returns(context.getInstruments(), context, timeFrame), base, grid.size() - 1);
-        TimeGrid measured = new SliceTimeGrid(grid, base, grid.size());
-        double sharpe = AnnualizedSharpe.of(gainVector, measured);
-        double sharpeError = AnnualizedSharpe.standardError(sharpe, measured);
+        double sharpe = sharpe();
+        double sharpeError = AnnualizedSharpe.standardError(sharpe, measuredGrid());
         double totalGain = Arrays.stream(gains).sum();
         double maxDrawdown = maxDrawdown();
         double meanOpenDeals = Arrays.stream(openDeals).average().orElseThrow();

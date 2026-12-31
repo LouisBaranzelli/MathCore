@@ -35,6 +35,8 @@ public final class PairValidity {
     private static final Logger log = LoggerFactory.getLogger(PairValidity.class);
     private static final String LOG_TAG = "[PAIR VALIDITY]";
 
+    /** |z| de rupture par défaut. */
+    public static final double DEFAULT_Z_STOP = 4.0;
     /** Score de dérive maximal par défaut, choisi par simulation (voir la PR). */
     public static final double DEFAULT_MAX_DRIFT_SCORE = 3.0;
 
@@ -50,7 +52,12 @@ public final class PairValidity {
      * au moins 2 demi-vies (temps espéré pour passer de 2σ à 0,5σ : log2(2 / 0,5) = 2 demi-vies).
      */
     public PairValidity() {
-        this(4.0, 10.0, DEFAULT_MAX_DRIFT_SCORE, 2.0, 2.0);
+        this(DEFAULT_Z_STOP, DEFAULT_MAX_DRIFT_SCORE);
+    }
+
+    /** Les deux stops au choix, le reste par défaut. Voir le constructeur complet. */
+    public PairValidity(double zStop, double maxDriftScore) {
+        this(zStop, 10.0, maxDriftScore, 2.0, 2.0);
     }
 
     /**
