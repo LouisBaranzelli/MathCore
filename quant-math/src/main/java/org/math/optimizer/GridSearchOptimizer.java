@@ -10,7 +10,7 @@ import java.util.function.Function;
  * Recherche sur grille : calcule le coût de toutes les combinaisons, puis garde la moins chère qui est sur un plateau.
  * Chaque combinaison a un numéro n, de 0 à gridSize - 1.
  */
-public class PlateauOptimizer {
+public class GridSearchOptimizer {
     int gridSize = 1;
     int vectorSize;
     List<Vector> arguments;
@@ -21,7 +21,7 @@ public class PlateauOptimizer {
      *                  sont la précédente et la suivante
      * @param maxDrop   écart relatif maximal avec chaque voisine pour parler de plateau (0,3 = 30 %)
      */
-    public PlateauOptimizer(List<Vector> arguments, double maxDrop){
+    public GridSearchOptimizer(List<Vector> arguments, double maxDrop){
         arguments.forEach(v -> gridSize*=v.size());
         vectorSize = arguments.size();
         this.arguments = arguments;
