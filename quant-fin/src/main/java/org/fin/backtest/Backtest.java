@@ -1,6 +1,7 @@
 package org.fin.backtest;
 
 import lombok.Getter;
+import org.common.MutedLogs;
 import org.fin.calendar.AlignerService;
 import org.fin.candles.Candle;
 import org.fin.context.*;
@@ -44,17 +45,29 @@ public class Backtest<T extends Calibration> {
     @Getter
     long end;
     private final Path chartDirectory;
+    private final boolean muteLogs;
 
     
-    /** @param chartDirectory dossier où enregistrer un graphique par deal, voir {@link DealCharts} ; null pour ne rien enregistrer */
-    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory) throws DataContextException {
+    /** Backtest avec ses logs, voir {@link #Backtest(long, long, ImputationStrategy, List, List, TimeFrame, Path, boolean)}. */
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy, List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory) throws DataContextException {
+        this(start, end, imputationStrategy, dataLoaders, instruments, timeFrame, chartDirectory, false);
+    }
+
+    /**
+     * @param chartDirectory dossier où enregistrer un graphique par deal, voir {@link DealCharts} ; null pour ne rien enregistrer
+     * @param muteLogs       true pour couper tous les logs, erreurs comprises, pendant le chargement et {@link #execute}
+     */
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory, boolean muteLogs) throws DataContextException {
         // attention si entreprise dans des timeszone differntes
         this.start = start;
         this.end = end;
         this.chartDirectory = chartDirectory;
         this.timeframe = timeFrame;
-        long startWithTrainset = trainingStart(start, instruments, timeFrame);
-        fullDataContext = new FullDataContext(startWithTrainset, end,imputationStrategy, dataLoaders, instruments, List.of(timeFrame));
+        this.muteLogs = muteLogs;
+        try (MutedLogs muted = muteLogs ? new MutedLogs() : null) {
+            long startWithTrainset = trainingStart(start, instruments, timeFrame);
+            fullDataContext = new FullDataContext(startWithTrainset, end,imputationStrategy, dataLoaders, instruments, List.of(timeFrame));
+        }
     }
 
     /**
@@ -91,6 +104,12 @@ public class Backtest<T extends Calibration> {
     }
 
     public StrategyBook<T> execute(Strategy<T> strategy) {
+        try (MutedLogs muted = muteLogs ? new MutedLogs() : null) {
+            return run(strategy);
+        }
+    }
+
+    private StrategyBook<T> run(Strategy<T> strategy) {
         String strategyId = strategy.getClass().getSimpleName();
         StrategyBook<T> strategyBook = new StrategyBook<>();
         StrategyRunner.Builder<T> builder = StrategyRunner.builder(strategy, strategyBook);
