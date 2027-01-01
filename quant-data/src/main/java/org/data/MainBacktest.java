@@ -69,7 +69,7 @@ public class MainBacktest {
         PairTradingStrategy strategy = new PairTradingStrategy(instruments);
         strategy = new PairTradingStrategy(
                 instruments,
-                0.01,                             // significance : ADF à 1 %
+                0.05,                             // significance : ADF à 1 %
                 InformationCriterion.BIC,
                 PairTradingStrategy.DEFAULT_ENTRY_Z_SCORE,
                 PairTradingStrategy.DEFAULT_MIN_HALF_LIVES_IN_SAMPLE,

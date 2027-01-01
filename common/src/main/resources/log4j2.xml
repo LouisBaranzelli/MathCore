@@ -10,13 +10,13 @@
     <Loggers>
         <!-- Finance et données : étapes métier seulement -->
         <Logger name="org.fin" level="INFO"/>
-        <Logger name="org.data" level="INFO"/>
+        <Logger name="org.data" level="WARN"/>
 
         <!-- Modules de calcul et utilitaires : détail complet -->
-        <Logger name="org.math" level="DEBUG"/>
-        <Logger name="org.series" level="DEBUG"/>
-        <Logger name="org.statistics" level="DEBUG"/>
-        <Logger name="org.common" level="DEBUG"/>
+        <Logger name="org.math" level="WARN"/>
+        <Logger name="org.series" level="WARN"/>
+        <Logger name="org.statistics" level="WARN"/>
+        <Logger name="org.common" level="WARN"/>
 
         <Root level="INFO">
             <AppenderRef ref="Console"/>

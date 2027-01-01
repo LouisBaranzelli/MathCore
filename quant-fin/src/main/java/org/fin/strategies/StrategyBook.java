@@ -94,6 +94,10 @@ public final class StrategyBook<C extends Calibration> {
         }
         openPositions.remove(key);
         closePositions.add(closed);
+        if (closed.reason() != ExitReason.SELL_PRESSURE){
+            removeCandidate(closed.position().candidate());
+            log.info("{} candidate removed key={} reason={}", LOG_TAG, key, closed.reason());
+        }
         log.info("{} positionClosed key={} reason={}", LOG_TAG, key, closed.reason());
     }
 
