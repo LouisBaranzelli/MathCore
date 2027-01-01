@@ -9,6 +9,7 @@ import org.fin.instruments.Field;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.instruments.Zone;
+import org.fin.portfolio.OneDealPerCompany;
 import org.fin.strategies.pairs.PairTradingCalibration;
 import org.math.optimizer.GridSearchOptimizer;
 import org.math.vector.ArrayVector;
@@ -48,7 +49,7 @@ public class MainPairStrategyGridSearch {
         YahooFinanceLoader yahoo = new YahooFinanceLoader(csv, csv);
         // Logs du backtest coupés : il tourne une fois par réglage. Ceux du grid search restent affichés.
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
-                instruments, TIME_FRAME, null, true);
+                instruments, TIME_FRAME, null, true, OneDealPerCompany::new);
 
         PairStrategyGridSearch pairStrategyGridSearch = new PairStrategyGridSearch(instruments, backtest, 0.05, 1000, 0.001);
 

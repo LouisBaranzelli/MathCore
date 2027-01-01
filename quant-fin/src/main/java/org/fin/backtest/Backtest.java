@@ -7,6 +7,7 @@ import org.fin.candles.Candle;
 import org.fin.context.*;
 import org.fin.instruments.Instrument;
 import org.fin.loading.DataLoader;
+import org.fin.portfolio.WalletManager;
 import org.fin.strategies.*;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
@@ -26,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class Backtest<T extends Calibration> {
@@ -46,6 +48,7 @@ public class Backtest<T extends Calibration> {
     long end;
     private final Path chartDirectory;
     private final boolean muteLogs;
+    private final Supplier<WalletManager> walletFactory;
 
     
     /** Backtest avec ses logs, voir {@link #Backtest(long, long, ImputationStrategy, List, List, TimeFrame, Path, boolean)}. */
@@ -53,17 +56,25 @@ public class Backtest<T extends Calibration> {
         this(start, end, imputationStrategy, dataLoaders, instruments, timeFrame, chartDirectory, false);
     }
 
+    /** Backtest sans limite sur les positions, voir {@link #Backtest(long, long, ImputationStrategy, List, List, TimeFrame, Path, boolean, Supplier)}. */
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy, List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory, boolean muteLogs) throws DataContextException {
+        this(start, end, imputationStrategy, dataLoaders, instruments, timeFrame, chartDirectory, muteLogs, WalletManager::unlimited);
+    }
+
     /**
      * @param chartDirectory dossier où enregistrer un graphique par deal, voir {@link DealCharts} ; null pour ne rien enregistrer
      * @param muteLogs       true pour couper tous les logs, erreurs comprises, pendant le chargement et {@link #execute}
+     * @param walletFactory  crée le wallet de chaque {@link #execute}, toujours neuf : les positions encore ouvertes à la fin
+     *                       d'une exécution ne doivent rien bloquer dans la suivante
      */
-    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory, boolean muteLogs) throws DataContextException {
+    public Backtest(long start, long end, ImputationStrategy imputationStrategy,  List<DataLoader> dataLoaders, List<Instrument> instruments, TimeFrame timeFrame, Path chartDirectory, boolean muteLogs, Supplier<WalletManager> walletFactory) throws DataContextException {
         // attention si entreprise dans des timeszone differntes
         this.start = start;
         this.end = end;
         this.chartDirectory = chartDirectory;
         this.timeframe = timeFrame;
         this.muteLogs = muteLogs;
+        this.walletFactory = walletFactory;
         try (MutedLogs muted = muteLogs ? new MutedLogs() : null) {
             long startWithTrainset = trainingStart(start, instruments, timeFrame);
             fullDataContext = new FullDataContext(startWithTrainset, end,imputationStrategy, dataLoaders, instruments, List.of(timeFrame));
@@ -112,6 +123,7 @@ public class Backtest<T extends Calibration> {
     private StrategyBook<T> run(Strategy<T> strategy) {
         String strategyId = strategy.getClass().getSimpleName();
         StrategyBook<T> strategyBook = new StrategyBook<>();
+        WalletManager wallet = walletFactory.get();
         StrategyRunner.Builder<T> builder = StrategyRunner.builder(strategy, strategyBook);
 
         Consumer<EntryDecision<T>> onEntryConsumer = entryDecision -> {
@@ -121,6 +133,10 @@ public class Backtest<T extends Calibration> {
             }).toList();
             int number = strategyBook.getOpenPositions().size() + strategyBook.getClosePositions().size() + 1;
             OpenPosition<T>  openPosition = new OpenPosition<>(strategyId + "-" + number, strategyId, entryDecision.direction(), legs, entryDecision.at(), entryDecision.candidate().getCalibration());
+            // Refusée, la paire reste candidate : elle sera reproposée à la bougie suivante.
+            if (!isFunded(wallet.allocate(openPosition))) {
+                return;
+            }
             strategyBook.open(openPosition);
             // ajouter une trace du logger
         };
@@ -133,6 +149,7 @@ public class Backtest<T extends Calibration> {
                             leg -> subdataContext.getCandleTimeSerie(leg.instrument(), timeframe).getLast()));
             ClosePosition<T> closePosition = new ClosePosition<>(exitDecision.position(), exitCandles, exitDecision.at(), exitDecision.reason());
             strategyBook.close(closePosition);
+            wallet.onClose(closePosition);
             logDeal(closePosition);
         };
 
@@ -152,6 +169,15 @@ public class Backtest<T extends Calibration> {
         }
         saveCharts(strategy, strategyBook);
         return strategyBook;
+    }
+
+    /** Une mise partielle est refusée tant que la performance compte le même montant pour chaque deal : elle serait ignorée en silence. */
+    private static boolean isFunded(double allocation) {
+        if (allocation != 0 && allocation != 1) {
+            log.error("{} invalidAllocation reason=notZeroOrOne allocation={}", LOG_TAG, allocation);
+            throw new IllegalStateException("allocation must be 0 or 1, partial amounts are not supported yet: " + allocation);
+        }
+        return allocation == 1;
     }
 
     /**
