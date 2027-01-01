@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.series.timeserie.TimeFrame;
 
 import java.time.LocalDateTime;
@@ -55,16 +56,16 @@ class DealPerformanceTest {
         logger.setLevel(initialLevel);
     }
 
-    /** Gains de +1, +2 et +6 % : moyenne 3, variance (4 + 1 + 9) / 2 = 7, Sharpe 3 / √7 ≈ 1,134. */
+    /** Gains de +1, +2 et +6 % : moyenne 3, variance (4 + 1 + 9) / 2 = 7, écart-type 2,65 %, soit 26,46 pour 1 000, Sharpe 3 / √7 ≈ 1,134. */
     @Test
-    @DisplayName("Logge le nombre de deals, le gain moyen, la variance et le Sharpe")
+    @DisplayName("Logge le nombre de deals, le gain moyen, l'écart-type et le Sharpe")
     void shouldLogSummary() {
-        DealPerformance.logSummary(List.of(deal(101), deal(102), deal(106)));
+        DealPerformance.logSummary(List.of(deal(101), deal(102), deal(106)), 1000);
 
         assertEquals(List.of("""
                 [DEAL PERFORMANCE] dealSummary
                   deals    deals=3 timeFrame=D meanHoldingPeriods=2.0
-                  result   meanReturnPct=+3.00% variancePct2=7.0000 sharpePerDeal=1.134
+                  result   meanReturnPct=+3.00% stdReturnPct=2.65% stdReturn=26.46 sharpePerDeal=1.134
                   exits    reason   BREAKDOWN  DRIFT EXPIRED SELL_PRESSURE
                            deals            0      0       0             3
                            sharePct      0.0%   0.0%    0.0%        100.0%"""), collector.messages);
@@ -73,23 +74,23 @@ class DealPerformanceTest {
     @Test
     @DisplayName("Un gain moyen négatif donne un Sharpe négatif")
     void shouldLogNegativeSharpe() {
-        DealPerformance.logSummary(List.of(deal(99), deal(97)));
+        DealPerformance.logSummary(List.of(deal(99), deal(97)), 1000);
 
-        assertTrue(summary().contains("meanReturnPct=-2.00% variancePct2=2.0000 sharpePerDeal=-1.414"), summary());
+        assertTrue(summary().contains("meanReturnPct=-2.00% stdReturnPct=1.41% stdReturn=14.14 sharpePerDeal=-1.414"), summary());
     }
 
     @Test
     @DisplayName("Sans deal, logge seulement un nombre nul")
     void shouldLogEmptyList() {
-        DealPerformance.logSummary(List.of());
+        DealPerformance.logSummary(List.of(), 1000);
 
         assertEquals(List.of("[DEAL PERFORMANCE] dealSummary deals=0"), collector.messages);
     }
 
     @Test
-    @DisplayName("Un seul deal n'a ni variance ni Sharpe")
+    @DisplayName("Un seul deal n'a ni écart-type ni Sharpe")
     void shouldLogSingleDeal() {
-        DealPerformance.logSummary(List.of(deal(102)));
+        DealPerformance.logSummary(List.of(deal(102)), 1000);
 
         assertTrue(summary().contains("deals=1 timeFrame=D meanHoldingPeriods=2.0\n"), summary());
         assertTrue(summary().contains("  result   meanReturnPct=+2.00%\n"), summary());
@@ -98,32 +99,39 @@ class DealPerformanceTest {
     @Test
     @DisplayName("Des gains tous égaux donnent un Sharpe non défini")
     void shouldLogUndefinedSharpe() {
-        DealPerformance.logSummary(List.of(deal(150), deal(150)));
+        DealPerformance.logSummary(List.of(deal(150), deal(150)), 1000);
 
-        assertTrue(summary().contains("meanReturnPct=+50.00% variancePct2=0.0000 sharpePerDeal=NaN"), summary());
+        assertTrue(summary().contains("meanReturnPct=+50.00% stdReturnPct=0.00% stdReturn=0.00 sharpePerDeal=NaN"), summary());
     }
 
     @Test
     @DisplayName("Logge le nombre et la part de chaque motif de sortie, même jamais rencontré")
     void shouldLogExitReasonShares() {
-        DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN), deal(102, ExitReason.BREAKDOWN), deal(103, ExitReason.DRIFT), deal(104, ExitReason.SELL_PRESSURE)));
+        DealPerformance.logSummary(List.of(deal(101, ExitReason.BREAKDOWN), deal(102, ExitReason.BREAKDOWN), deal(103, ExitReason.DRIFT), deal(104, ExitReason.SELL_PRESSURE)), 1000);
 
         assertTrue(summary().contains("reason   BREAKDOWN  DRIFT EXPIRED SELL_PRESSURE\n"), summary());
         assertTrue(summary().contains("deals            2      1       0             1\n"), summary());
         assertTrue(summary().contains("sharePct     50.0%  25.0%    0.0%         25.0%"), summary());
     }
 
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -1, Double.NaN, Double.POSITIVE_INFINITY})
+    @DisplayName("Refuse un montant par deal invalide")
+    void shouldRejectInvalidAmount(double amountPerDeal) {
+        assertThrows(IllegalArgumentException.class, () -> DealPerformance.logSummary(List.of(deal(101)), amountPerDeal));
+    }
+
     @Test
     @DisplayName("Refuse une liste nulle")
     void shouldRejectNull() {
-        assertThrows(NullPointerException.class, () -> DealPerformance.logSummary(null));
+        assertThrows(NullPointerException.class, () -> DealPerformance.logSummary(null, 1000));
     }
 
     /** Une et deux séances : moyenne 1,5. */
     @Test
     @DisplayName("Logge la durée moyenne des deals")
     void shouldLogMeanHoldingPeriods() {
-        DealPerformance.logSummary(List.of(deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-04T00:00"), deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-05T00:00")));
+        DealPerformance.logSummary(List.of(deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-04T00:00"), deal(TimeFrame.D, "2024-06-03T00:00", "2024-06-05T00:00")), 1000);
 
         assertTrue(summary().contains("timeFrame=D meanHoldingPeriods=1.5\n"), summary());
     }
@@ -140,7 +148,7 @@ class DealPerformanceTest {
             "MI30, 2024-06-03T15:00, 2024-06-04T07:00, 1"})   // dernière bougie du lundi à la première du mardi
     @DisplayName("La durée ne compte que les périodes cotées du time frame")
     void shouldCountQuotedPeriodsOnly(TimeFrame timeFrame, String entry, String exit, String expected) {
-        DealPerformance.logSummary(List.of(deal(timeFrame, entry, exit)));
+        DealPerformance.logSummary(List.of(deal(timeFrame, entry, exit)), 1000);
 
         assertTrue(summary().contains("deals=1 timeFrame=" + timeFrame + " meanHoldingPeriods=" + expected + ".0\n"), summary());
     }
@@ -149,7 +157,7 @@ class DealPerformanceTest {
     @Test
     @DisplayName("Une séance fermée pour une seule des jambes ne compte pas")
     void shouldSkipPeriodsMissingOnOneLeg() {
-        DealPerformance.logSummary(List.of(pairDeal("2024-07-03T00:00", "2024-07-05T00:00")));
+        DealPerformance.logSummary(List.of(pairDeal("2024-07-03T00:00", "2024-07-05T00:00")), 1000);
 
         assertTrue(summary().contains("meanHoldingPeriods=1.0\n"), summary());
     }

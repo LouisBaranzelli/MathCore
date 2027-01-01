@@ -35,16 +35,24 @@ public final class DealPerformance {
 
     /**
      * Logge le nombre de deals, leur durée moyenne en périodes cotées du time frame (voir
-     * {@link #holdingPeriods}), le gain moyen (%), la variance d'échantillon des gains (%²) et le ratio de Sharpe.
-     * Le Sharpe est par deal : moyenne / écart-type, taux sans risque nul, non annualisé. Sous deux deals, la variance
-     * n'est pas définie et n'est pas loggée ; à variance nulle, le Sharpe ne l'est pas non plus (NaN).
+     * {@link #holdingPeriods}), le gain moyen (%), l'écart-type d'échantillon des gains, en % et en montant
+     * pour {@code amountPerDeal} investi par deal, et le ratio de Sharpe. Les gains sont avant frais.
+     * Le Sharpe est par deal : moyenne / écart-type, taux sans risque nul, non annualisé. Sous deux deals, l'écart-type
+     * n'est pas défini et n'est pas loggé ; s'il est nul, le Sharpe n'est pas défini (NaN).
      * Les deals sont supposés tous du même time frame.
      * Un tableau donne enfin, pour chaque {@link ExitReason}, le nombre et la part (%) des deals sortis pour ce motif. Un
      * motif jamais rencontré y figure à 0 : son absence est une information.
      * Le tout forme un seul message, une ligne par thème.
+     *
+     * @param amountPerDeal montant investi par deal, toutes jambes comprises, &gt; 0
+     * @throws IllegalArgumentException si {@code amountPerDeal} est invalide
      */
-    public static void logSummary(List<? extends ClosePosition<?>> deals) {
+    public static void logSummary(List<? extends ClosePosition<?>> deals, double amountPerDeal) {
         Objects.requireNonNull(deals, "deals must not be null");
+        if (!(amountPerDeal > 0) || Double.isInfinite(amountPerDeal)) {
+            log.error("{} invalidArgument reason=invalidAmount amountPerDeal={}", LOG_TAG, amountPerDeal);
+            throw new IllegalArgumentException("amountPerDeal must be strictly positive and finite");
+        }
         if (deals.isEmpty()) {
             log.info("{} dealSummary deals=0", LOG_TAG);
             return;
@@ -61,16 +69,17 @@ public final class DealPerformance {
                                    deals    {}
                                    sharePct {}""", LOG_TAG,
                 deals.size(), timeFrame, format("%.1f", meanPeriods),
-                formatPct("%+.2f", mean), deals.size() == 1 ? "" : dispersion(returnsPct, mean),
+                formatPct("%+.2f", mean), deals.size() == 1 ? "" : dispersion(returnsPct, mean, amountPerDeal),
                 exitColumns(ExitReason::name),
                 exitColumns(reason -> String.valueOf(count(deals, reason))),
                 exitColumns(reason -> formatPct("%.1f", 100.0 * count(deals, reason) / deals.size())));
     }
 
-    private static String dispersion(Vector returnsPct, double mean) {
-        double variance = DescriptiveStatistics.variance(returnsPct);
-        double sharpe = variance == 0 ? Double.NaN : mean / Math.sqrt(variance);
-        return " variancePct2=" + format("%.4f", variance) + " sharpePerDeal=" + format("%.3f", sharpe);
+    private static String dispersion(Vector returnsPct, double mean, double amountPerDeal) {
+        double std = Math.sqrt(DescriptiveStatistics.variance(returnsPct));
+        double sharpe = std == 0 ? Double.NaN : mean / std;
+        return " stdReturnPct=" + formatPct("%.2f", std) + " stdReturn=" + format("%.2f", std / 100 * amountPerDeal)
+                + " sharpePerDeal=" + format("%.3f", sharpe);
     }
 
     /** Une colonne par motif de sortie, alignée à droite, assez large pour le nom du motif et pour « 100.0% ». */
