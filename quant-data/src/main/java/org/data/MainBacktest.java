@@ -11,6 +11,7 @@ import org.fin.instruments.Field;
 import org.fin.instruments.Instrument;
 import org.fin.instruments.InstrumentService;
 import org.fin.instruments.Zone;
+import org.fin.portfolio.OneDealPerCompany;
 import org.fin.strategies.StrategyBook;
 import org.fin.strategies.pairs.PairReliability;
 import org.fin.strategies.pairs.PairTradingCalibration;
@@ -82,7 +83,7 @@ public class MainBacktest {
         ImputationStrategy imputation = new LastObservationCarriedForwardStrategy(Duration.ofDays(5).toSeconds(), 0.0);
 
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
-                instruments, TIME_FRAME, CHART_DIRECTORY, MUTE_LOGS);
+                instruments, TIME_FRAME, CHART_DIRECTORY, MUTE_LOGS, OneDealPerCompany::new);
         StrategyBook<PairTradingCalibration> book = backtest.execute(strategy);
         MarketSummary.logSummary(instruments, backtest.getTradingContext());
 

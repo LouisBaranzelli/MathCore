@@ -14,6 +14,8 @@ import org.fin.instruments.Instrument;
 import org.fin.instruments.Stock;
 import org.fin.loading.DataLoader;
 import org.fin.loading.VectorDataLoader;
+import org.fin.portfolio.OneDealPerCompany;
+import org.fin.portfolio.WalletManager;
 import org.fin.strategies.Candidate;
 import org.fin.strategies.ClosePosition;
 import org.fin.strategies.FilledLeg;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.imputation.LastObservationCarriedForwardStrategy;
@@ -42,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -274,6 +278,70 @@ class BacktestTest {
         assertEquals(1, book.getClosePositions().size());
     }
 
+    /**
+     * TotalEnergies / BNP et TotalEnergies / Apple sont proposées ensemble le 3 juin. La seconde, refusée, reste
+     * candidate et entre le 5, à la bougie où la première sort.
+     */
+    @Test
+    @DisplayName("Avec un deal par entreprise, la paire refusée entre dès que l'entreprise se libère")
+    void shouldEnterRefusedPairOnceCompanyIsFree() throws DataContextException {
+        StrategyBook<PairTradingCalibration> book = twoPairsBacktest(OneDealPerCompany::new).execute(new TwoPairsStrategy());
+
+        List<OpenPosition<PairTradingCalibration>> deals = book.getClosePositions().stream().map(ClosePosition::position).toList();
+        assertEquals(List.of(Stock.BNP, Stock.AAPL), deals.stream().map(deal -> deal.calibration().hedge()).toList());
+        assertEquals(List.of(utc("2024-06-03"), utc("2024-06-05")), deals.stream().map(OpenPosition::entryTime).toList());
+        assertEquals(List.of("TwoPairsStrategy-1", "TwoPairsStrategy-2"), deals.stream().map(OpenPosition::id).toList());
+    }
+
+    @Test
+    @DisplayName("Sans wallet, les deux paires entrent ensemble")
+    void shouldNotLimitDealsByDefault() throws DataContextException {
+        StrategyBook<PairTradingCalibration> book = twoPairsBacktest(WalletManager::unlimited).execute(new TwoPairsStrategy());
+
+        assertEquals(List.of(utc("2024-06-03"), utc("2024-06-03")),
+                book.getClosePositions().stream().map(deal -> deal.position().entryTime()).toList());
+    }
+
+    /** Fin le 4 juin : le premier deal est encore ouvert et occuperait TotalEnergies si le wallet était partagé. */
+    @Test
+    @DisplayName("Chaque exécution part d'un wallet neuf")
+    void shouldUseNewWalletForEachExecution() throws DataContextException {
+        Backtest<PairTradingCalibration> backtest = twoPairsBacktest("2024-06-04", OneDealPerCompany::new);
+
+        int first = backtest.execute(new TwoPairsStrategy()).getOpenPositions().size();
+        int second = backtest.execute(new TwoPairsStrategy()).getOpenPositions().size();
+
+        assertEquals(1, first);
+        assertEquals(1, second);
+    }
+
+    @ParameterizedTest(name = "mise = {0}")
+    @ValueSource(doubles = {0.5, -1, 2, Double.NaN})
+    @DisplayName("Refuse une mise autre que 0 ou 1, qui serait ignorée par la mesure de performance")
+    void shouldRejectPartialAllocation(double allocation) throws DataContextException {
+        Backtest<PairTradingCalibration> backtest = twoPairsBacktest(() -> new WalletManager() {
+            @Override
+            public double allocate(OpenPosition<?> position) {
+                return allocation;
+            }
+
+            @Override
+            public void onClose(ClosePosition<?> closed) {
+            }
+        });
+
+        assertThrows(IllegalStateException.class, () -> backtest.execute(new TwoPairsStrategy()));
+    }
+
+    private static Backtest<PairTradingCalibration> twoPairsBacktest(Supplier<WalletManager> walletFactory) throws DataContextException {
+        return twoPairsBacktest("2024-06-08", walletFactory);
+    }
+
+    private static Backtest<PairTradingCalibration> twoPairsBacktest(String end, Supplier<WalletManager> walletFactory) throws DataContextException {
+        return new Backtest<>(utc("2024-06-03"), utc(end), new LastObservationCarriedForwardStrategy(1L, 0.0),
+                List.of(new WaveDataLoader()), List.of(Stock.TTE, Stock.BNP, Stock.AAPL), TimeFrame.D, null, false, walletFactory);
+    }
+
     private static Backtest<PairTradingCalibration> backtest(String start, String end, Instrument other, TimeFrame timeFrame, Path charts) throws DataContextException {
         return new Backtest<>(utc(start), utc(end), new LastObservationCarriedForwardStrategy(1L, 0.0),
                 List.of(new WaveDataLoader()), List.of(Stock.TTE, other), timeFrame, charts);
@@ -353,6 +421,19 @@ class BacktestTest {
         @Override
         public double sellPressure(OpenPosition<PairTradingCalibration> position, DataContext history) {
             return history.getCurrentTimestamp() >= position.entryTime() + 2 * DAY ? 1.0 : 0.0;
+        }
+    }
+
+    /** Propose TotalEnergies contre BNP, puis contre Apple. */
+    private static final class TwoPairsStrategy extends FakeStrategy {
+
+        @Override
+        public List<Candidate<PairTradingCalibration>> screen(DataContext history) {
+            long now = history.getCurrentTimestamp();
+            return Stream.of(Stock.BNP, Stock.AAPL)
+                    .<Candidate<PairTradingCalibration>>map(hedge -> new PairCandidate(
+                            new PairTradingCalibration(Stock.TTE, hedge, TimeFrame.D, 0.0, 2.0, 1.0, 5.0, now, 0.8), now))
+                    .toList();
         }
     }
 }
