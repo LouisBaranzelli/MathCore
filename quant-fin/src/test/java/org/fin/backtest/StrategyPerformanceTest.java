@@ -198,6 +198,25 @@ class StrategyPerformanceTest {
         assertThrows(IllegalArgumentException.class, () -> StrategyPerformance.logSummary(book, context(), START, 1000, 0));
     }
 
+    /** Même cas que {@link #shouldSumDealsPerCandle} : moyenne 12,5, écart-type √10 625, 182,625 gains par an. */
+    @Test
+    @DisplayName("Renvoie le Sharpe annualisé du résumé")
+    void shouldReturnSharpe() {
+        close(open(Stock.TTE, Stock.BNP, 0, Side.LONG, 19, 100, 50), 23, 105, 50);
+        open(Stock.BNP, Stock.AAPL, 0, Side.LONG, 20, 50, 0);
+
+        double sharpe = StrategyPerformance.sharpe(book, context(), START, 1000, 0);
+
+        assertEquals(12.5 / Math.sqrt(10_625) * Math.sqrt(182.625), sharpe, 1e-9);
+        assertTrue(collector.messages.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Sans deal, le Sharpe renvoyé est NaN")
+    void shouldReturnNaNWithoutDeal() {
+        assertTrue(Double.isNaN(StrategyPerformance.sharpe(book, context(), START, 1000, 0)));
+    }
+
     @Test
     @DisplayName("Sans deal, le gain est nul et le Sharpe n'est pas défini")
     void shouldLogEmptyBook() {
