@@ -2,15 +2,25 @@ package org.math.optimizer;
 
 import org.math.vector.ArrayVector;
 import org.math.vector.Vector;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Recherche sur grille : calcule le coût de toutes les combinaisons, puis garde la moins chère qui est sur un plateau.
  * Chaque combinaison a un numéro n, de 0 à gridSize - 1.
  */
 public class GridSearchOptimizer {
+
+    private static final Logger log = LoggerFactory.getLogger(GridSearchOptimizer.class);
+    private static final String LOG_TAG = "[GRID SEARCH OPTIMIZER]";
+
     int gridSize = 1;
     int vectorSize;
     List<Vector> arguments;
@@ -28,12 +38,21 @@ public class GridSearchOptimizer {
         this.maxDrop = maxDrop;
     }
 
-    /** @return la combinaison retenue, ou null si aucune n'est sur un plateau */
+    /**
+     * Logge chaque combinaison dès qu'elle est calculée, puis un bilan de toutes les combinaisons, de la moins chère à
+     * la plus chère.
+     *
+     * @return la combinaison retenue, ou null si aucune n'est sur un plateau
+     */
     public Vector optimize(Function<Vector, Double> costFunction) {
         // Un seul appel par combinaison : les voisines sont ensuite relues dans le tableau.
         double[] costs = new double[gridSize];
+        log.info("{} optimizeStart gridSize={} maxDrop={} arguments={}", LOG_TAG, gridSize, maxDrop, arguments);
         for (int n=0 ; n<gridSize;n++){
+            long start = System.nanoTime();
             costs[n] = costFunction.apply(getArgument(n));
+            log.info("{} combinationEvaluated progress={}/{} point={} cost={} seconds={}", LOG_TAG, n + 1, gridSize,
+                    getArgument(n), format("%.4f", costs[n]), format("%.1f", (System.nanoTime() - start) / 1e9));
         }
 
         double min = Double.POSITIVE_INFINITY;
@@ -45,7 +64,21 @@ public class GridSearchOptimizer {
                 min = costs[n];
             }
         }
+        log.info("{} optimizeCompleted plateau={} best={} cost={} maxDrop={}{}", LOG_TAG, optmzVector != null, optmzVector,
+                optmzVector == null ? "n/a" : format("%.4f", min), maxDrop, report(costs));
         return optmzVector;
+    }
+
+    /** Une ligne par combinaison, triées par coût (NaN à la fin) : valeurs, coût et plateau ou non. */
+    private String report(double[] costs) {
+        return IntStream.range(0, gridSize).boxed()
+                .sorted(Comparator.comparingDouble(n -> costs[n]))
+                .map(n -> String.format(Locale.ROOT, "\n  point=%-20s cost=%9.4f plateau=%b", getArgument(n), costs[n], isValidMin(getArgument(n), costs)))
+                .collect(Collectors.joining());
+    }
+
+    private static String format(String pattern, double value) {
+        return String.format(Locale.ROOT, pattern, value);
     }
 
     /**

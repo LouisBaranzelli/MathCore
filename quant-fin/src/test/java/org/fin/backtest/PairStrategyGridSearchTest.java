@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.math.vector.ArrayVector;
+import org.math.vector.Vector;
 import org.series.TimeTools;
 import org.series.ZoneIdEnum;
 import org.series.imputation.LastObservationCarriedForwardStrategy;
@@ -25,6 +26,7 @@ import org.statistics.modelselection.InformationCriterion;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -61,6 +63,19 @@ class PairStrategyGridSearchTest {
 
         assertTrue(Double.isFinite(sharpe), "sharpe=" + sharpe);
         assertEquals(-sharpe, cost);
+    }
+
+    // Chaque instance neuve refait ses screens ; l'instance partagée relit ceux du premier réglage
+    @Test
+    @DisplayName("Partager le screen entre les réglages ne change aucun coût")
+    void shouldReturnSameCostsWithSharedScreen() {
+        List<Vector> settings = List.of(ArrayVector.of(4, 3), ArrayVector.of(3, 1), ArrayVector.of(6, 5), ArrayVector.of(4, 3));
+        PairStrategyGridSearch shared = new PairStrategyGridSearch(PAIR, backtest, 0.05, 1000, 0.001);
+
+        List<Double> costs = settings.stream().map(shared).toList();
+
+        assertEquals(settings.stream().map(stops -> new PairStrategyGridSearch(PAIR, backtest, 0.05, 1000, 0.001).apply(stops)).toList(), costs);
+        assertEquals(3, new HashSet<>(costs).size(), "costs=" + costs);
     }
 
     @Test
