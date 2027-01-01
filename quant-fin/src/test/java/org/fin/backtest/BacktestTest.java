@@ -46,6 +46,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -194,6 +195,46 @@ class BacktestTest {
         assertTrue(logs.messages.getFirst().startsWith("[BACKTEST] dealClosed "));
     }
 
+    /** Les logs coupés se vérifient sur le chargement, la stratégie et le backtest ; l'erreur d'après montre leur retour. */
+    @Test
+    @DisplayName("Avec muteLogs, aucun log pendant le chargement et l'exécution, puis les logs reviennent")
+    void shouldMuteLogsUntilBacktestEnds() throws DataContextException {
+        WaveDataLoader loader = new WaveDataLoader() {
+            @Override
+            public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame) {
+                logger.error("loading");
+                return super.load(start, end, instrument, timeFrame);
+            }
+        };
+
+        Backtest<PairTradingCalibration> backtest = new Backtest<>(utc("2024-06-03"), utc("2024-06-08"),
+                new LastObservationCarriedForwardStrategy(1L, 0.0), List.of(loader), List.of(Stock.TTE, Stock.BNP), TimeFrame.D, null, true);
+        logger.error("loaded");
+        StrategyBook<PairTradingCalibration> book = backtest.execute(new FakeStrategy());
+        logger.error("executed");
+
+        assertEquals(1, book.getClosePositions().size());
+        assertEquals(List.of("loaded", "executed"), logs.messages);
+    }
+
+    @Test
+    @DisplayName("Avec muteLogs, une exception de la stratégie remonte et les logs reviennent")
+    void shouldRestoreLogsAfterFailure() throws DataContextException {
+        FakeStrategy strategy = new FakeStrategy() {
+            @Override
+            public List<Candidate<PairTradingCalibration>> screen(DataContext history) {
+                throw new IllegalStateException("screen failure");
+            }
+        };
+        Backtest<PairTradingCalibration> backtest = new Backtest<>(utc("2024-06-03"), utc("2024-06-08"),
+                new LastObservationCarriedForwardStrategy(1L, 0.0), List.of(new WaveDataLoader()), List.of(Stock.TTE, Stock.BNP), TimeFrame.D, null, true);
+
+        assertThrows(IllegalStateException.class, () -> backtest.execute(strategy));
+        logger.error("after");
+
+        assertEquals(List.of("after"), logs.messages);
+    }
+
     @Test
     @DisplayName("Le graphique annoncé dans le log est le fichier enregistré")
     void shouldLogNameOfSavedChart(@TempDir Path charts) throws DataContextException, IOException {
@@ -258,7 +299,7 @@ class BacktestTest {
     }
 
     /** Une bougie par date valide demandée, au prix oscillant autour de 100. */
-    private static final class WaveDataLoader implements DataLoader {
+    private static class WaveDataLoader implements DataLoader {
 
         @Override
         public List<Candle> load(long start, long end, Instrument instrument, TimeFrame timeFrame) {

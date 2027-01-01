@@ -46,8 +46,9 @@ public class MainPairStrategyGridSearch {
 
         CsvInstrumentDataBase csv = new CsvInstrumentDataBase(CSV_DIRECTORY);
         YahooFinanceLoader yahoo = new YahooFinanceLoader(csv, csv);
+        // Logs du backtest coupés : il tourne une fois par réglage. Ceux du grid search restent affichés.
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
-                instruments, TIME_FRAME, null);
+                instruments, TIME_FRAME, null, true);
 
         PairStrategyGridSearch pairStrategyGridSearch = new PairStrategyGridSearch(instruments, backtest, 0.05, 1000, 0.001);
 

@@ -42,6 +42,8 @@ public class MainBacktest {
     private static final TimeFrame TIME_FRAME = TimeFrame.D;
     private static final Zone ZONE = Zone.EUROPE;
     private static final Field FIELD = Field.BANKS;
+    /** true pour couper tous les logs du chargement et du backtest ; les bilans de fin restent affichés. */
+    private static final boolean MUTE_LOGS = false;
 
     // --- Mesure de la performance, sans effet sur les décisions ---
     /** Montant investi dans chaque deal, toutes jambes comprises. */
@@ -80,7 +82,7 @@ public class MainBacktest {
         ImputationStrategy imputation = new LastObservationCarriedForwardStrategy(Duration.ofDays(5).toSeconds(), 0.0);
 
         Backtest<PairTradingCalibration> backtest = new Backtest<>(start, end, imputation, List.of(csv, yahoo),
-                instruments, TIME_FRAME, CHART_DIRECTORY);
+                instruments, TIME_FRAME, CHART_DIRECTORY, MUTE_LOGS);
         StrategyBook<PairTradingCalibration> book = backtest.execute(strategy);
         MarketSummary.logSummary(instruments, backtest.getTradingContext());
 
