@@ -37,7 +37,7 @@ import java.util.stream.IntStream;
  * Chaque deal reçoit le même montant, sans limite sur le nombre de deals ouverts ensemble : la mesure juge les signaux,
  * pas un compte réel.
  */
-public final class StrategyPerformance {
+public class StrategyPerformance {
 
     private static final Logger log = LoggerFactory.getLogger(StrategyPerformance.class);
     private static final String LOG_TAG = "[STRATEGY PERFORMANCE]";
@@ -75,6 +75,9 @@ public final class StrategyPerformance {
         this.costRate = costRate;
         this.gains = new double[grid.size() - 1 - base];
         this.openDeals = new double[gains.length];
+    }
+
+    public StrategyPerformance() {
     }
 
     /**
@@ -139,7 +142,7 @@ public final class StrategyPerformance {
      * Remplit le tableau des gains, date par date. Les positions encore ouvertes comptent aussi : sans elles, leurs
      * pertes en cours disparaîtraient.
      */
-    private void measure(StrategyBook<?> book) {
+    protected void measure(StrategyBook<?> book) {
         for (ClosePosition<?> deal : book.getClosePositions()) {
             checkCandles(deal.position(), deal.position().legs().stream().map(FilledLeg::entry).toList());
             checkCandles(deal.position(), deal.exits().values());

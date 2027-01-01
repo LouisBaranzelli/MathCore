@@ -1,5 +1,6 @@
 package org.fin.backtest;
 
+import lombok.Getter;
 import org.fin.calendar.AlignerService;
 import org.fin.candles.Candle;
 import org.fin.context.*;
@@ -36,8 +37,11 @@ public class Backtest<T extends Calibration> {
     static final int MIN_DATA = 250;
     /** Délai entre deux screens, en secondes : le screen est trop coûteux pour tourner à chaque bougie. */
     static final long SCREEN_PERIOD = Duration.ofDays(7).toSeconds();
+    @Getter
     TimeFrame timeframe;
+    @Getter
     long start;
+    @Getter
     long end;
     private final Path chartDirectory;
 
