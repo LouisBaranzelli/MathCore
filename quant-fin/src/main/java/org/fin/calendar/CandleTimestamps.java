@@ -29,6 +29,18 @@ public final class CandleTimestamps {
         };
     }
 
+    /**
+     * Inverse de {@link #toCommonTimestamp} : une date commune {@code D} ou {@code WK} redevient minuit, heure de
+     * {@code zoneId}.
+     */
+    public static long toLocalTimestamp(long commonTimestamp, TimeFrame timeFrame, ZoneId zoneId) {
+        return switch (timeFrame) {
+            case D, WK -> TimeTools.fromZonedDateTimeToLong(
+                    TimeTools.fromLongToZonedDateTime(commonTimestamp, ZoneOffset.UTC).toLocalDate().atStartOfDay(zoneId));
+            case MI, MI5, MI15, MI30, HR -> commonTimestamp;
+        };
+    }
+
     /** Fuseau dans lequel lire une date commune : UTC en {@code D} et {@code WK}, celui de l'instrument en intraday. */
     public static ZoneId readingZone(TimeFrame timeFrame, ZoneId instrumentZone) {
         return switch (timeFrame) {
