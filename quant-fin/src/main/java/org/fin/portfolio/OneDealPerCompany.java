@@ -13,7 +13,9 @@ import java.util.*;
 
 /**
  * Au plus une position ouverte par entreprise, quel que soit le sens de la jambe : la première arrivée l'occupe jusqu'à
- * sa clôture. Une entreprise est un {@link Instrument} : deux classes d'actions (GOOG, GOOGL) comptent pour deux.
+ * sa clôture. Après un échec ({@link ExitReason#isFailure}), ses entreprises sont en pause
+ * pendant {@value #TIME_DELAY_MIN_BETWEEN_FAIL} unités de temps de la calibration.
+ * Une entreprise est un {@link Instrument} : deux classes d'actions (GOOG, GOOGL) comptent pour deux.
  * Non thread-safe.
  */
 public final class OneDealPerCompany implements WalletManager {
@@ -21,7 +23,7 @@ public final class OneDealPerCompany implements WalletManager {
     private static final Logger log = LoggerFactory.getLogger(OneDealPerCompany.class);
     private static final String LOG_TAG = "[ONE DEAL PER COMPANY]";
     private static final int TIME_DELAY_MIN_BETWEEN_FAIL = 30;
-    private static final Map<Instrument, Long> failedPositionMemory = new HashMap<>();
+    private final Map<Instrument, Long> failedPositionMemory = new HashMap<>();
 
     private final Set<Instrument> busy = new HashSet<>();
 
@@ -38,7 +40,9 @@ public final class OneDealPerCompany implements WalletManager {
                 }
             }
         });
-        if (companies.stream().anyMatch(failedPositionMemory::containsKey)){
+        List<String> paused = companies.stream().filter(failedPositionMemory::containsKey).map(Instrument::getTicker).toList();
+        if (!paused.isEmpty()) {
+            log.debug("{} positionRefused reason=companyPaused key={} paused={}", LOG_TAG, position.calibration().key(), paused);
             return 0;
         }
 
@@ -57,7 +61,7 @@ public final class OneDealPerCompany implements WalletManager {
 
     @Override
     public void onClose(ClosePosition<?> closed) {
-        if (closed.reason() != ExitReason.SELL_PRESSURE){
+        if (closed.reason().isFailure()) {
             closed.position().legs().forEach(l -> {
                 failedPositionMemory.put(l.instrument(), closed.exitTime());
             });
