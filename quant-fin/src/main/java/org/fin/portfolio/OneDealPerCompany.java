@@ -13,7 +13,7 @@ import java.util.*;
 
 /**
  * Au plus une position ouverte par entreprise, quel que soit le sens de la jambe : la première arrivée l'occupe jusqu'à
- * sa clôture. Après une sortie en {@link ExitReason#BREAKDOWN} ou {@link ExitReason#DRIFT}, ses entreprises sont en pause
+ * sa clôture. Après un échec ({@link ExitReason#isFailure}), ses entreprises sont en pause
  * pendant {@value #TIME_DELAY_MIN_BETWEEN_FAIL} unités de temps de la calibration.
  * Une entreprise est un {@link Instrument} : deux classes d'actions (GOOG, GOOGL) comptent pour deux.
  * Non thread-safe.
@@ -61,7 +61,7 @@ public final class OneDealPerCompany implements WalletManager {
 
     @Override
     public void onClose(ClosePosition<?> closed) {
-        if (closed.reason() == ExitReason.BREAKDOWN || closed.reason() == ExitReason.DRIFT) {
+        if (closed.reason().isFailure()) {
             closed.position().legs().forEach(l -> {
                 failedPositionMemory.put(l.instrument(), closed.exitTime());
             });

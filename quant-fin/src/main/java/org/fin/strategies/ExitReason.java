@@ -9,16 +9,27 @@ import org.slf4j.LoggerFactory;
  */
 public enum ExitReason {
     /** Rupture de la relation ({@link Validity#BREAKDOWN}). */
-    BREAKDOWN,
+    BREAKDOWN(true),
     /** Dérive de l'équilibre ({@link Validity#DRIFT}). */
-    DRIFT,
+    DRIFT(true),
     /** Calibration périmée ({@link Validity#EXPIRED}) : sert de time stop. */
-    EXPIRED,
+    EXPIRED(false),
     /** Pression de sortie de la stratégie au-dessus du seuil ({@link Strategy#sellPressure}). */
-    SELL_PRESSURE;
+    SELL_PRESSURE(false);
 
     private static final Logger log = LoggerFactory.getLogger(ExitReason.class);
     private static final String LOG_TAG = "[EXIT REASON]";
+
+    private final boolean failure;
+
+    ExitReason(boolean failure) {
+        this.failure = failure;
+    }
+
+    /** Vrai si la relation a cessé de tenir pendant la position. Une calibration seulement trop vieille n'est pas un échec. */
+    public boolean isFailure() {
+        return failure;
+    }
 
     /**
      * Motif de sortie d'une position dont la relation ne tient plus.
