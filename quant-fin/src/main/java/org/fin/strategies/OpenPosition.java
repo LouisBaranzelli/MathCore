@@ -22,8 +22,7 @@ public record OpenPosition<C extends Calibration>(String id,
                                                   Side direction,
                                                   List<FilledLeg> legs,
                                                   long entryTime,
-                                                  C calibration,
-                                                  Candidate<C> candidate) {
+                                                  C calibration) {
 
     public OpenPosition {
         Objects.requireNonNull(direction, "direction must not be null");
